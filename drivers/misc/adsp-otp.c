@@ -784,6 +784,9 @@ static int adsp_otp_probe(struct udevice *dev)
 
 /* The SoC families, by compatible */
 static const struct udevice_id adsp_otp_ids[] = {
+#if IS_ENABLED(CONFIG_ADSP_OTP_SC58X)
+	{ .compatible = "adi,adsp-sc589-otp", .data = (ulong)&adi_sc58x_soc },
+#endif
 	{ }
 };
 

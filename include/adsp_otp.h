@@ -27,6 +27,22 @@ struct udevice;
 /* Bits 16-31 belong to the SoC (struct adsp_otp_soc.flags) */
 #define ADSP_OTP_BUF_FLAGS_SOC		GENMASK(31, 16)
 
+/*
+ * ADSP-SC58x: buffer SoC id and flags. FSN_COPY and FSN_IGNORE are mutually
+ * exclusive.
+ */
+#define ADSP_OTP_SC58X_ID		0x38354353	/* "SC58" */
+/* Copy the FSN into gp1 */
+#define ADSP_OTP_SC58X_FLAG_FSN_COPY	BIT(16)
+/* Lock without the FSN in gp1 */
+#define ADSP_OTP_SC58X_FLAG_FSN_IGNORE	BIT(17)
+/* Lock with an all-zero debug key */
+#define ADSP_OTP_SC58X_FLAG_EMU_KEY_BLANK BIT(18)
+/* Turn off a boot-safety rule: boot mode, clock settings, DMC setup */
+#define ADSP_OTP_SC58X_FLAG_BOOT_MODE_UNCHECKED BIT(19)
+#define ADSP_OTP_SC58X_FLAG_CGU_UNCHECKED BIT(20)
+#define ADSP_OTP_SC58X_FLAG_DMC_UNCHECKED BIT(21)
+
 /**
  * struct adsp_otp_buf_hdr - header of a writebuff buffer
  * @magic: ADSP_OTP_BUF_MAGIC
