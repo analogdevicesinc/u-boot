@@ -361,4 +361,79 @@ bool sandbox_sf_bootdev_enabled(void);
  */
 void sandbox_sf_set_enable_bootdevs(bool enable);
 
+/*
+ * ADSP-SC58x boot ROM emulation (drivers/misc/adsp-otp-sc58x-sandbox.c),
+ * for the ADSP OTP driver tests. The registers the driver uses are in
+ * sandbox memory, at the addresses of the nodes in test.dts.
+ */
+#define SANDBOX_ADI_SC58X_RCU		0x0e000000
+#define SANDBOX_ADI_SC58X_CGU0		0x0e001000
+#define SANDBOX_ADI_SC58X_CGU1		0x0e002000
+#define SANDBOX_ADI_SC58X_OTPC		0x0e003000
+
+/*
+ * What sandbox_adsp_rom_init() sets up, that the tests depend on: the
+ * SHARC+ cores' RCU_CRCTL bits, and CGU0_CTL.MSEL
+ */
+#define SANDBOX_ADI_SC58X_SHARCS	(BIT(1) | BIT(2))
+#define SANDBOX_ADI_SC58X_MSEL		16
+
+/**
+ * enum sandbox_adsp_rom_fault - a fault for sandbox_adsp_rom_inject()
+ * @SANDBOX_ADSP_ROM_OK: no fault
+ * @SANDBOX_ADSP_ROM_FAIL: the next programming call fails
+ * @SANDBOX_ADSP_ROM_STAT_ERROR: the next programming call succeeds, but sets
+ *	OTPC_STAT.ADDRERR
+ * @SANDBOX_ADSP_ROM_PMC_BUSY: the PMC is not idle
+ */
+enum sandbox_adsp_rom_fault {
+	SANDBOX_ADSP_ROM_OK,
+	SANDBOX_ADSP_ROM_FAIL,
+	SANDBOX_ADSP_ROM_STAT_ERROR,
+	SANDBOX_ADSP_ROM_PMC_BUSY,
+};
+
+/**
+ * sandbox_adsp_rom_init() - a blank, open part with an FSN, booted in SPI
+ * master mode, with the SHARC+ cores running
+ */
+void sandbox_adsp_rom_init(void);
+
+/**
+ * sandbox_adsp_rom_reset() - emulate a reset: a programmed lock takes effect
+ * and the SHARC+ cores are released
+ */
+void sandbox_adsp_rom_reset(void);
+
+/**
+ * sandbox_adsp_rom_inject() - inject faults
+ * @leaky_offset: OTP byte offset of a half-word that does not take when
+ *	programmed, or -1
+ * @fault: a fault of the next programming call
+ */
+void sandbox_adsp_rom_inject(int leaky_offset,
+			     enum sandbox_adsp_rom_fault fault);
+
+/**
+ * sandbox_adsp_rom_otp() - the emulated OTP, byte n at OTP offset n
+ *
+ * Return: the OTP
+ */
+u8 *sandbox_adsp_rom_otp(void);
+
+/**
+ * sandbox_adsp_rom_pgm_calls() - number of otp_pgm() and otp_lock() calls
+ *
+ * Return: the count
+ */
+unsigned int sandbox_adsp_rom_pgm_calls(void);
+
+/**
+ * sandbox_adsp_rom_unbracketed_calls() - number of ROM calls made outside
+ * adsp_rom_enter() and adsp_rom_exit()
+ *
+ * Return: the count
+ */
+unsigned int sandbox_adsp_rom_unbracketed_calls(void);
+
 #endif
