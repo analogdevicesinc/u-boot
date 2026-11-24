@@ -1,12 +1,13 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * ADI ADSP OTP driver: SoC families whose OTP is programmed through an
- * OTP library, currently the ADSP-SC84x.
+ * OTP library, the ADSP-SC59x and the ADSP-SC84x.
  *
  * adsp-otp-otpc.c reads the OTP, loads the OTP library carried by a buffer
  * and uses it to program the OTP, and implements the rules that these
- * families share. Each family has a file (adsp-otp-sc84x.c) that holds its
- * data, a struct adsp_otpc_soc, and any rule that is specific to it.
+ * families share. Each family has a file (adsp-otp-sc59x.c,
+ * adsp-otp-sc84x.c) that holds its data, a struct adsp_otpc_soc, and any
+ * rule that is specific to it.
  *
  * Copyright 2026 Analog Devices Inc.
  */
@@ -66,6 +67,10 @@ struct adsp_otpc_keys {
  * @public_keys: the keys that secure boot authenticates with; for these
  *	keys, "disabled" means "invalidated"
  * @emu_keys: the secure debug keys
+ * @rollback_max: the highest rollback ID of a boot stream, if the family
+ *	documents one, or 0. The anti-rollback counter is limited to it,
+ *	because with a higher count no boot stream boots. The OTP library
+ *	may limit the counter further.
  */
 struct adsp_otpc_soc {
 	struct adsp_otp_soc soc;
@@ -75,6 +80,7 @@ struct adsp_otpc_soc {
 	unsigned int nboot_cfg;
 	struct adsp_otpc_keys public_keys;
 	struct adsp_otpc_keys emu_keys;
+	u32 rollback_max;
 };
 
 /*
