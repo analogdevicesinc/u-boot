@@ -376,6 +376,14 @@ config ADSP_OTP_SC58X
 	  ROM API. On sandbox it runs on an emulated boot ROM, for the
 	  driver's unit tests (test/dm/adsp_otp.c).
 
+config ADSP_OTP_OTPC
+	bool
+	help
+	  The part of the ADSP OTP driver for the SoC families whose OTP is
+	  programmed through an OTP library from Analog Devices. The library
+	  is a small binary that a "fuse writebuff" buffer carries and that
+	  U-Boot executes.
+
 config NPCM_OTP
 	bool "Nnvoton NPCM BMC On-Chip OTP Memory Support"
 	depends on (ARM && ARCH_NPCM)

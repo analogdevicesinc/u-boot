@@ -51,6 +51,7 @@ obj-$(CONFIG_K3_FUSE) += k3_fuse.o
 ifndef CONFIG_XPL_BUILD
 obj-$(CONFIG_ADSP_OTP) += adsp-otp.o
 obj-$(CONFIG_ADSP_OTP_SC58X) += adsp-otp-sc58x.o
+obj-$(CONFIG_ADSP_OTP_OTPC) += adsp-otp-otpc.o
 ifdef CONFIG_SANDBOX
 obj-$(CONFIG_ADSP_OTP_SC58X) += adsp-otp-sc58x-sandbox.o
 endif

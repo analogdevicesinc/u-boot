@@ -71,20 +71,24 @@ struct adsp_otp_buf_hdr {
 /* struct adsp_otp_buf_entry.type */
 #define ADSP_OTP_ENTRY_DATA		1	/* bytes at an OTP offset */
 #define ADSP_OTP_ENTRY_COUNTER		2	/* target value of a counter */
+#define ADSP_OTP_ENTRY_LIBRARY		3	/* the OTP library of the SoC */
 
 /**
  * struct adsp_otp_buf_entry - one entry of a writebuff buffer
  * @type: ADSP_OTP_ENTRY_*
  * @reserved: 0
  * @offset: DATA: OTP byte offset, a multiple of the SoC's write size
- *	(2 bytes on the ADSP-SC58x). COUNTER: offset of the counter field
+ *	(2 bytes on the ADSP-SC58x). COUNTER: offset of the counter field.
+ *	LIBRARY: 0
  * @length: DATA: number of data bytes, a non-zero multiple of the SoC's
- *	write size. COUNTER: 4
+ *	write size. COUNTER: 4. LIBRARY: size of the library
  *
  * Followed by @length bytes of data, padded with zeros to a multiple of
  * 4 bytes (ADSP_OTP_BUF_ALIGN). DATA: the bytes to program, in OTP
  * address order (the first byte goes to @offset, the next to @offset + 1,
- * ...). COUNTER: the target count, a __le32.
+ * ...). COUNTER: the target count, a __le32. LIBRARY: the OTP library
+ * (include/adsp_otp_lib.h), for a SoC family whose OTP is programmed
+ * through a library. A buffer contains at most one LIBRARY entry.
  */
 struct adsp_otp_buf_entry {
 	__le16 type;
