@@ -653,6 +653,7 @@ F:	drivers/timer/adi_sc5xx_timer.c
 F:	drivers/usb/musb-new/sc5xx.c
 F:	drivers/watchdog/adi_wdt.c
 F:	include/adsp_otp.h
+F:	include/adsp_otp_lib.h
 F:	include/adsp_rom.h
 F:	include/configs/sc5*
 F:	include/dt-bindings/clock/adi-sc5xx-clock.h

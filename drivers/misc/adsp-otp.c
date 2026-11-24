@@ -26,6 +26,11 @@
  *     content.
  *  5. If requested, the part is locked, and the lock read back.
  *
+ * For SoC families whose OTP is programmed through an OTP library
+ * (include/adsp_otp_lib.h), the buffer carries the library. The library is
+ * passed to the SoC code before anything else is done
+ * (adsp_otp_take_library()).
+ *
  * Copyright 2026 Analog Devices Inc.
  */
 
@@ -34,6 +39,7 @@
 #include <log.h>
 #include <malloc.h>
 #include <misc.h>
+#include <asm/unaligned.h>
 #include <dm/device_compat.h>
 #include <linux/string.h>
 #include <u-boot/crc.h>
@@ -281,9 +287,14 @@ static int adsp_otp_request_counter(struct udevice *dev,
 	if (ret)
 		return ret;
 
-	if (new_count < count || new_count > f->counter_max) {
-		dev_err(dev, "%s: cannot go from %u to %u (counts up to %u, never down)\n",
-			f->name, count, new_count, f->counter_max);
+	if (new_count < count) {
+		dev_err(dev, "%s: cannot be set from %u to %u (a counter cannot count down)\n",
+			f->name, count, new_count);
+		return -EINVAL;
+	}
+	if (f->counter_max && new_count > f->counter_max) {
+		dev_err(dev, "%s: cannot be set to %u (the maximum is %u)\n",
+			f->name, new_count, f->counter_max);
 		return -EINVAL;
 	}
 
@@ -570,64 +581,140 @@ static int adsp_otp_parse_header(struct udevice *dev,
 	return 0;
 }
 
+/**
+ * struct adsp_otp_entry - an entry of a buffer, after its format has been
+ * checked
+ * @type: ADSP_OTP_ENTRY_*
+ * @offset: the offset field of the entry
+ * @len: number of data bytes
+ * @data: the data of the entry, in the buffer
+ */
+struct adsp_otp_entry {
+	unsigned int type;
+	u32 offset;
+	u32 len;
+	const u8 *data;
+};
+
+/*
+ * Parse entry @i of a buffer of @size bytes. The entry starts at byte
+ * *@pos of the buffer. On return, *@pos is the position of the next entry.
+ */
+static int adsp_otp_next_entry(struct udevice *dev, const u8 *buf, u32 size,
+			       unsigned int i, u32 *pos,
+			       struct adsp_otp_entry *entry)
+{
+	const struct adsp_otp_buf_entry *e;
+	u32 len, padded;
+
+	if (size - *pos < sizeof(*e)) {
+		dev_err(dev, "entry %u: truncated\n", i);
+		return -EINVAL;
+	}
+	e = (const void *)(buf + *pos);
+	*pos += sizeof(*e);
+	len = le32_to_cpu(e->length);
+	padded = ALIGN(len, ADSP_OTP_BUF_ALIGN);
+	if (e->reserved || padded < len || size - *pos < padded) {
+		dev_err(dev, "entry %u: bad entry\n", i);
+		return -EINVAL;
+	}
+
+	entry->type = le16_to_cpu(e->type);
+	entry->offset = le32_to_cpu(e->offset);
+	entry->len = len;
+	entry->data = buf + *pos;
+
+	/* Padding must be zero */
+	for (; len < padded; len++) {
+		if (entry->data[len]) {
+			dev_err(dev, "entry %u: non-zero padding\n", i);
+			return -EINVAL;
+		}
+	}
+	*pos += padded;
+
+	return 0;
+}
+
+/*
+ * If the buffer carries an OTP library, pass it to the SoC code. This is
+ * done first, because the SoC code may need the library for everything
+ * that follows, including reading.
+ */
+static int adsp_otp_take_library(struct udevice *dev, const u8 *buf, u32 size,
+				 u32 count)
+{
+	struct adsp_otp_priv *priv = dev_get_priv(dev);
+	const struct adsp_otp_soc *soc = priv->soc;
+	u32 pos = sizeof(struct adsp_otp_buf_hdr);
+	struct adsp_otp_entry entry, lib = { 0 };
+	unsigned int i;
+	int ret;
+
+	for (i = 0; i < count; i++) {
+		ret = adsp_otp_next_entry(dev, buf, size, i, &pos, &entry);
+		if (ret)
+			return ret;
+		if (entry.type != ADSP_OTP_ENTRY_LIBRARY)
+			continue;
+		if (lib.data || entry.offset) {
+			dev_err(dev, "entry %u: bad library entry\n", i);
+			return -EINVAL;
+		}
+		lib = entry;
+	}
+	if (!lib.data)
+		return 0;
+
+	if (!soc->ops->load_library) {
+		dev_err(dev, "the buffer contains an OTP library, but the %s does not use one\n",
+			soc->name);
+		return -EINVAL;
+	}
+
+	return soc->ops->load_library(dev, lib.data, lib.len);
+}
+
 static int adsp_otp_parse_entries(struct udevice *dev,
 				  struct adsp_otp_request *req, const u8 *buf,
 				  u32 size, u32 count)
 {
 	u32 pos = sizeof(struct adsp_otp_buf_hdr);
+	struct adsp_otp_entry entry;
 	unsigned int i;
 	int ret;
 
 	for (i = 0; i < count; i++) {
-		const struct adsp_otp_buf_entry *e;
-		u32 offset, len, padded, new_count;
+		ret = adsp_otp_next_entry(dev, buf, size, i, &pos, &entry);
+		if (ret)
+			return ret;
 
-		if (size - pos < sizeof(*e)) {
-			dev_err(dev, "entry %u: truncated\n", i);
-			return -EINVAL;
-		}
-		e = (const void *)(buf + pos);
-		pos += sizeof(*e);
-		offset = le32_to_cpu(e->offset);
-		len = le32_to_cpu(e->length);
-		padded = ALIGN(len, ADSP_OTP_BUF_ALIGN);
-		if (e->reserved || padded < len || size - pos < padded) {
-			dev_err(dev, "entry %u: bad entry\n", i);
-			return -EINVAL;
-		}
-
-		switch (le16_to_cpu(e->type)) {
+		switch (entry.type) {
 		case ADSP_OTP_ENTRY_DATA:
-			ret = adsp_otp_request_add(dev, req, offset, buf + pos,
-						   len);
+			ret = adsp_otp_request_add(dev, req, entry.offset,
+						   entry.data, entry.len);
 			break;
 		case ADSP_OTP_ENTRY_COUNTER:
-			if (len != sizeof(__le32)) {
+			if (entry.len != sizeof(__le32)) {
 				ret = -EINVAL;
 				break;
 			}
-			new_count = le32_to_cpu(*(const __le32 *)(buf + pos));
-			ret = adsp_otp_request_counter(dev, req, offset,
-						       new_count);
+			ret = adsp_otp_request_counter(dev, req, entry.offset,
+						       get_unaligned_le32(entry.data));
+			break;
+		case ADSP_OTP_ENTRY_LIBRARY:
+			/* Already handled by adsp_otp_take_library() */
 			break;
 		default:
 			dev_err(dev, "entry %u: unknown type %u\n", i,
-				le16_to_cpu(e->type));
+				entry.type);
 			ret = -EINVAL;
 		}
 		if (ret) {
 			dev_err(dev, "entry %u rejected\n", i);
 			return ret;
 		}
-
-		/* Padding must be zero */
-		for (; len < padded; len++) {
-			if (buf[pos + len]) {
-				dev_err(dev, "entry %u: non-zero padding\n", i);
-				return -EINVAL;
-			}
-		}
-		pos += padded;
 	}
 
 	if (pos != size) {
@@ -643,6 +730,8 @@ static int adsp_otp_parse_entries(struct udevice *dev,
 
 int adsp_otp_write_buffer(struct udevice *dev, const void *buf)
 {
+	struct adsp_otp_priv *priv = dev_get_priv(dev);
+	const struct adsp_otp_soc_ops *ops = priv->soc->ops;
 	struct adsp_otp_buf_hdr hdr;
 	struct adsp_otp_request req;
 	u32 size, crc;
@@ -662,17 +751,21 @@ int adsp_otp_write_buffer(struct udevice *dev, const void *buf)
 		return -EBADMSG;
 	}
 
-	ret = adsp_otp_check_open(dev);
-	if (ret)
-		return ret;
-
-	ret = adsp_otp_request_init(dev, &req, le32_to_cpu(hdr.flags));
+	ret = adsp_otp_take_library(dev, buf, size,
+				    le32_to_cpu(hdr.num_entries));
 	if (!ret)
-		ret = adsp_otp_parse_entries(dev, &req, buf, size,
-					     le32_to_cpu(hdr.num_entries));
-	if (!ret)
-		ret = adsp_otp_run(dev, &req);
-	adsp_otp_request_free(dev, &req);
+		ret = adsp_otp_check_open(dev);
+	if (!ret) {
+		ret = adsp_otp_request_init(dev, &req, le32_to_cpu(hdr.flags));
+		if (!ret)
+			ret = adsp_otp_parse_entries(dev, &req, buf, size,
+						     le32_to_cpu(hdr.num_entries));
+		if (!ret)
+			ret = adsp_otp_run(dev, &req);
+		adsp_otp_request_free(dev, &req);
+	}
+	if (ops->unload_library)
+		ops->unload_library(dev);
 
 	return ret;
 }
