@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * ADI ADSP OTP driver: SoC families whose OTP is programmed through an
- * OTP library, currently the ADSP-SC84x.
+ * OTP library, the ADSP-SC59x and the ADSP-SC84x.
  *
  * These parts are programmed through their OTP controller (OTPC), and the
- * programming procedure is not published: the Hardware Reference Manual
- * refers to the OTP service of Analog Devices' system services (CCES,
+ * programming procedure is not published: the Hardware Reference Manuals
+ * refer to the OTP service of Analog Devices' system services (CCES,
  * services/otp), which is distributed as a binary. The boot ROM cannot be
  * used instead: its programming functions are not published for these
- * parts.
+ * parts, and on the ADSP-SC594 family they must not be used (anomaly
+ * 20000129).
  *
  * The driver therefore does not program these parts itself. Programming
  * is done by an OTP library: a small position-independent binary supplied
@@ -35,9 +36,9 @@
  * read mode (OTPC_CTL.READMODE). Nothing can be programmed without a
  * library, so "fuse prog" is not supported on these parts.
  *
- * Sources: the registers used here are defined in the CCES device header
- * (sys/ADSP-SC84x.h). OTPC_STAT and OTPC_SECU_STATE are also described in
- * the Hardware Reference Manual.
+ * Sources: the registers used here are defined in the CCES device headers
+ * (sys/ADSP-SC594.h, sys/ADSP-SC598.h, sys/ADSP-SC84x.h). OTPC_STAT and
+ * OTPC_SECU_STATE are also described in the Hardware Reference Manuals.
  *
  * The rules (adsp_otpc_check()):
  *  - Boot configuration. The boot ROM applies it on every boot, and the
@@ -565,10 +566,11 @@ static int adsp_otpc_check_public_key(struct udevice *dev,
  * The debug key of a locked part. The boot ROM loads secure_emu_key0, or
  * secure_emu_key1 if emu_key0_disable is not 0. It loads no key if both
  * disable fields are not 0, or if the key is all ones. If only
- * emu_key1_disable is not 0, the boot ROM may also load no key; the driver
- * still treats secure_emu_key0 as the key that may be loaded. A blank key
- * is a debug key of all zeros, which is the debuggers' default (OpenOCD's
- * USERKEYn default to 0).
+ * emu_key1_disable is not 0, the manuals state that secure_emu_key0 is
+ * loaded, but the boot ROM may load no key; the driver treats
+ * secure_emu_key0 as the key that may be loaded. A blank key is a debug
+ * key of all zeros, which is the debuggers' default (OpenOCD's USERKEYn
+ * default to 0).
  */
 static int adsp_otpc_check_emu_key(struct udevice *dev,
 				   const struct adsp_otp_request *req)

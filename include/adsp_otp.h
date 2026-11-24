@@ -62,6 +62,32 @@ struct udevice;
 #define ADSP_OTP_SC84X_FLAG_XSPI_UNCHECKED BIT(23)
 #define ADSP_OTP_SC84X_FLAG_WDT_UNCHECKED BIT(24)
 
+/*
+ * ADSP-SC59x: buffer SoC ids and flags. The ADSP-SC594 family (32-bit,
+ * ADSP-SC591/SC592/SC594) and the ADSP-SC598 family (64-bit,
+ * ADSP-SC595/SC596/SC598) have different boot_info layouts, so a buffer is
+ * built for one of the two families. The flags have the same meaning as on
+ * the ADSP-SC84x.
+ */
+#define ADSP_OTP_SC594_ID		0x34393553	/* "S594" */
+#define ADSP_OTP_SC598_ID		0x38393553	/* "S598" */
+/* Lock with an all-zero debug key */
+#define ADSP_OTP_SC59X_FLAG_EMU_KEY_BLANK BIT(18)
+/*
+ * Allow boot configuration to be programmed: boot mode, clocks and DMC
+ * settings. The driver cannot check these settings.
+ */
+#define ADSP_OTP_SC59X_FLAG_BOOT_MODE_UNCHECKED BIT(19)
+#define ADSP_OTP_SC59X_FLAG_CGU_UNCHECKED BIT(20)
+#define ADSP_OTP_SC59X_FLAG_DMC_UNCHECKED BIT(21)
+/* Lock without a public key, for decrypt-only secure boot */
+#define ADSP_OTP_SC59X_FLAG_PUBLIC_KEY_BLANK BIT(22)
+/*
+ * ADSP-SC594 family: lock even if a flash boot mode detects its device
+ * automatically, which bypasses authentication (anomaly 20000110)
+ */
+#define ADSP_OTP_SC594_FLAG_AUTODETECT_UNCHECKED BIT(25)
+
 /**
  * struct adsp_otp_buf_hdr - header of a writebuff buffer
  * @magic: ADSP_OTP_BUF_MAGIC
