@@ -23,6 +23,11 @@
 			status = "disabled";
 		};
 
+		otp: otp@31011000 {
+			compatible = "adi,adsp-sc846-otp";
+			reg = <0x31011000 0x100>;
+		};
+
 		spi1: spi1 {
 			reg = <0x3102F000 0x1000>;
 			compatible = "adi,spi3";
