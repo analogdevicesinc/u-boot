@@ -451,13 +451,15 @@ unsigned int sandbox_adsp_rom_unheld_calls(void);
 /*
  * Emulated parts whose OTP is programmed through an OTP library
  * (drivers/misc/adsp-otpc-sandbox.c), for the ADSP OTP driver tests:
- * currently the ADSP-SC84x.
+ * the ADSP-SC594 family, the ADSP-SC598 family and the ADSP-SC84x.
  * The emulation provides the OTP of each part, the registers of its OTP
  * controller (OTPC) that the driver reads, and the OTP library that a
  * buffer for the part carries.
  */
 enum sandbox_adsp_otpc_part {
 	SANDBOX_ADSP_OTPC_SC84X,
+	SANDBOX_ADSP_OTPC_SC594,
+	SANDBOX_ADSP_OTPC_SC598,
 	SANDBOX_ADSP_OTPC_PARTS,
 };
 
@@ -466,8 +468,12 @@ enum sandbox_adsp_otpc_part {
 
 /* Size in bytes of the emulated OTP library of a part */
 #define SANDBOX_ADSP_OTPC_LIB_SIZE	64
-/* The maximum of the counter that the emulated library reports */
-#define SANDBOX_ADSP_OTPC_COUNTER_MAX	12
+/*
+ * The maximum of the counter that the emulated library reports, higher
+ * than the highest rollback ID of the ADSP-SC59x, so that the tests reach
+ * the limit of the driver
+ */
+#define SANDBOX_ADSP_OTPC_COUNTER_MAX	40
 
 /*
  * Values that sandbox_adsp_otpc_inject() accepts in place of an offset, to
