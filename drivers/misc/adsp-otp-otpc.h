@@ -1,12 +1,13 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * ADI ADSP OTP driver: SoC families whose OTP is programmed through an
- * OTP library, currently the ADSP-SC84x.
+ * OTP library, the ADSP-SC59x and the ADSP-SC84x.
  *
  * adsp-otp-otpc.c reads the OTP, loads the OTP library carried by a buffer
  * and uses it to program the OTP, and implements the rules that these
- * families share. Each family has a file (adsp-otp-sc84x.c) that holds its
- * data, a struct adsp_otpc_soc, and any rule that is specific to it.
+ * families share. Each family has a file (adsp-otp-sc59x.c,
+ * adsp-otp-sc84x.c) that holds its data, a struct adsp_otpc_soc, and any
+ * rule that is specific to it.
  *
  * Copyright 2026 Analog Devices Inc.
  */
