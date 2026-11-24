@@ -55,6 +55,7 @@ obj-$(CONFIG_ADSP_OTP_OTPC) += adsp-otp-otpc.o
 obj-$(CONFIG_ADSP_OTP_SC84X) += adsp-otp-sc84x.o
 ifdef CONFIG_SANDBOX
 obj-$(CONFIG_ADSP_OTP_SC58X) += adsp-otp-sc58x-sandbox.o
+obj-$(CONFIG_ADSP_OTP_OTPC) += adsp-otpc-sandbox.o
 endif
 ifdef CONFIG_CMD_FUSE
 obj-$(CONFIG_ADSP_OTP) += adsp-otp-fuse.o
