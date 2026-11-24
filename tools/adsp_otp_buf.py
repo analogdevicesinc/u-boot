@@ -40,7 +40,8 @@ goes to the lowest address. Each byte is an integer (0-255) or a "0x.."
 string. Data must start at, and be a whole number of, the SoC's write
 units (2 bytes on every SoC so far: they program 16-bit half-words).
 "fields --soc SOC" lists the fields, sub-fields, boot modes and flags of a
-SoC: sc58x or sc84x.
+SoC: sc58x, sc594 (ADSP-SC591/SC592/SC594), sc598 (ADSP-SC595/SC596/SC598)
+or sc84x.
 
 Field values:
   - an array of bytes: written from the start of the field (may be
@@ -63,26 +64,30 @@ Field values:
     USERKEY3]}, the four 32-bit values a debugger presents to unlock the
     part (OpenOCD: "set USERKEY0_Proc0 0x..."). The boot ROM loads OTP word
     n into TAPC_SDBGKEYn, so USERKEYn goes to 0x1c8 + 4n, little-endian.
-    The ADSP-SC84x has two keys, secure_emu_key0 and secure_emu_key1, each
-    with eight values (USERKEY0-7);
+    The ADSP-SC59x and the ADSP-SC84x have two keys, secure_emu_key0 and
+    secure_emu_key1, each with four values on the ADSP-SC59x and eight
+    values (USERKEY0-7) on the ADSP-SC84x;
   - boot_info: also an object of named sub-fields in groups ("cgu", "bcmd",
     "bcfg", "val14" on the ADSP-SC58x; see "fields"), each an integer; the
     tool packs them into the field's bytes and unnamed sub-fields stay
     unrequested;
   - bootModeDisable: an integer, or an array of boot mode names;
-  - emu_key_disable (ADSP-SC84x): also an object, {"emu_key0_disable": 1};
+  - emu_key_disable (ADSP-SC59x, ADSP-SC84x): also an object,
+    {"emu_key0_disable": 1};
   - counters (antiroll_nv_cntr): the target count, an integer.
 Zero bytes are never programmed, so fields can be left out or partly
 filled. A top-level "raw" array of {"offset": N, "data": [bytes]} objects
 writes bytes at absolute OTP offsets.
 
-The ADSP-SC84x is programmed through an OTP library, which is a binary from
-Analog Devices that U-Boot executes. "build" adds the library of the SoC to
-the buffer automatically; the description does not mention it. The library
-is the file adsp-uboot-otp-lib-<family>.bin (adsp-uboot-otp-lib-sc84x.bin).
-"build" reads it from the directory given with --library-dir or, without
-this option, in the ADSP_OTP_LIB_DIR environment variable. Alternatively,
---library names the library file itself.
+The ADSP-SC59x and the ADSP-SC84x are programmed through an OTP library,
+which is a binary from Analog Devices that U-Boot executes. "build" adds the
+library of the SoC to the buffer automatically; the description does not
+mention it. The library is the file adsp-uboot-otp-lib-<family>.bin
+(adsp-uboot-otp-lib-sc594.bin, adsp-uboot-otp-lib-sc598.bin or
+adsp-uboot-otp-lib-sc84x.bin). "build" reads it from the directory given
+with --library-dir or, without this option, in the ADSP_OTP_LIB_DIR
+environment variable. Alternatively, --library names the library file
+itself.
 
 "build" and "show" print the version of the library, its build information
 (the commit and the toolchain that it was built with) and its SHA-256.
@@ -379,6 +384,246 @@ class SocSC84x:
     }
 
 
+class SocSC594:
+    """OTP layout of the ADSP-SC594 family (ADSP-SC591/SC592/SC594)
+
+    See drivers/misc/adsp-otp-sc59x.c.
+    """
+
+    name = "sc594"
+    soc_id = 0x34393553  # "S594"
+    size = 0x390
+    write_size = 2  # 16-bit half-words, each with its own ECC
+    flags = {"emu-key-blank": 1 << 18, "boot-mode-unchecked": 1 << 19,
+             "cgu-unchecked": 1 << 20, "dmc-unchecked": 1 << 21,
+             "public-key-blank": 1 << 22,
+             "autodetect-unchecked": 1 << 25}
+    exclusive = []
+
+    # name: (offset, bytes, kind); kind: data, value, counter, readonly
+    fields = {
+        "huk": (0x05C, 32, "data"),
+        "rkek": (0x07C, 16, "data"),
+        "dek": (0x08C, 16, "data"),
+        "oem_public_key": (0x09C, 64, "data"),
+        "pvt_128key0": (0x0DC, 16, "data"),
+        "pvt_128key1": (0x0EC, 16, "data"),
+        "pvt_128key2": (0x0FC, 16, "data"),
+        "pvt_128key3": (0x10C, 16, "data"),
+        "ek": (0x11C, 32, "data"),
+        "secure_emu_key0": (0x13C, 16, "data"),
+        "secure_emu_key1": (0x14C, 16, "data"),
+        "emu_key_disable": (0x1D4, 4, "data"),
+        "public_key0": (0x1D8, 64, "data"),
+        "public_key1": (0x218, 64, "data"),
+        "boot_info": (0x278, 72, "data"),
+        "antiroll_nv_cntr": (0x2C0, 64, "counter"),
+        "gp1": (0x300, 64, "data"),
+        "bootModeDisable": (0x340, 4, "value"),
+        "preboot_ddr_cfg": (0x344, 48, "data"),
+        "stageID": (0x374, 8, "data"),
+        "fsn": (0x380, 16, "readonly"),
+    }
+    # The maximum of the counter is reported by the OTP library
+    counter_max = None
+    # The OTP library that a buffer carries, and its instruction set
+    library = ("sc594", LIB_ARCH_ARM)
+
+    # The debug keys, and their 32-bit words: OpenOCD's USERKEY0-3
+    userkey_fields = {"secure_emu_key0": 4, "secure_emu_key1": 4}
+
+    # bootModeDisable is the top byte of its word (HRM OTP layout)
+    value_byte = {"bootModeDisable": 3}
+
+    # emu_key0_disable and emu_key1_disable share a word
+    bitfields = {
+        "emu_key_disable": {"emu_key0_disable": (0, 16),
+                            "emu_key1_disable": (16, 16)},
+    }
+
+    # Fields that hold adi_signtool keys, and the key file format
+    key_files = {
+        "public_key0": "ecdsa224-public",
+        "public_key1": "ecdsa224-public",
+        "pvt_128key0": "aes128",
+        "pvt_128key1": "aes128",
+        "pvt_128key2": "aes128",
+        "pvt_128key3": "aes128",
+    }
+
+    # Bytes U-Boot never writes: (offset, bytes, why)
+    guards = [
+        (0x2B8, 8, "the last two words of boot_info are reserved and "
+                   "otpTiming, the OTP read timing override"),
+        (0x37A, 2, "reserved half-word after stageID"),
+    ]
+
+    # bootModeDisable bits: bit n-1 = SYS_BMODE n (HRM "Boot Mode Disable")
+    boot_modes = {"spi-master": 0, "spi-slave": 1, "uart": 2, "linkport": 3,
+                  "ospi-master": 4}
+
+    # boot_info sub-fields (ADI_ROM_OTP_BOOT_INFO in cdefSC59x_rom.h, with
+    # the names of ROM_OTP_<name> in cdefSC594_family_rom_otpLayout.h),
+    # as bit-fields of its 32-bit words: group -> name -> (word, bit, width)
+    boot_info = {
+        "cgu": {
+            "ctl_WEN": (0, 0, 1), "div_WEN": (0, 1, 1), "div_DSEL": (0, 3, 5),
+            "div_CSEL": (0, 8, 5), "div_S0SEL": (0, 13, 3),
+            "div_SYSSEL": (0, 16, 5), "div_S1SEL": (0, 21, 3),
+            "div_OSEL": (0, 24, 7), "ctl_DF": (0, 31, 1),
+            "ctl_MSEL": (1, 0, 7), "auto_disable": (1, 7, 1),
+            "clkoutsel_CLKOUTSEL": (1, 14, 5), "clkoutsel_WEN": (1, 19, 1),
+            "oscwctl0_WEN": (2, 0, 1), "oscwctl0_HODF": (2, 1, 6),
+            "oscwctl0_HODEN": (2, 7, 1), "oscwctl0_CNGEN": (2, 8, 1),
+            "oscwctl0_BOUF": (2, 9, 5), "oscwctl0_BOUEN": (2, 14, 1),
+            "oscwctl0_FAULTEN": (2, 15, 1), "oscwctl0_MONDIS": (2, 16, 1),
+            "oscwctl0_FAULTPINDIS": (2, 17, 1), "oscwctl1_WEN": (3, 0, 1),
+            "oscwctl1_HODF": (3, 1, 6), "oscwctl1_HODEN": (3, 7, 1),
+            "oscwctl1_CNGEN": (3, 8, 1), "oscwctl1_BOUF": (3, 9, 5),
+            "oscwctl1_BOUEN": (3, 14, 1), "oscwctl1_FAULTEN": (3, 15, 1),
+            "oscwctl1_MONDIS": (3, 16, 1), "oscwctl1_FAULTPINDIS": (3, 17, 1),
+        },
+        "flash": {"flashStartAddress": (4, 0, 32)},
+        "bcmd": {
+            "spiMasterBootCmd": (5, 0, 32), "spiSlaveBootCmd": (6, 0, 32),
+            "lpBootCmd": (7, 0, 32), "uartBootCmd": (8, 0, 32),
+            "ospiMasterBootCmd": (9, 0, 32),
+        },
+        "rdcr": {
+            "readTiming": (10, 0, 4), "writeTiming": (10, 4, 4),
+            "sampleEdgeSelection": (10, 8, 1), "loopbackEnable": (10, 9, 1),
+        },
+        "bcfg": {
+            "lockMonitor": (11, 0, 1), "pubkey0Inv": (12, 0, 1),
+            "pubkey1Inv": (12, 16, 1), "privkey0Inv": (13, 0, 1),
+            "privkey1Inv": (13, 16, 1), "privkey2Inv": (14, 0, 1),
+            "privkey3Inv": (14, 16, 1), "dmcEn": (15, 0, 1),
+            "dmcInv": (15, 16, 1),
+        },
+    }
+
+
+class SocSC598:
+    """OTP layout of the ADSP-SC598 family (ADSP-SC595/SC596/SC598)
+
+    See drivers/misc/adsp-otp-sc59x.c.
+    """
+
+    name = "sc598"
+    soc_id = 0x38393553  # "S598"
+    size = 0x390
+    write_size = 2  # 16-bit half-words, each with its own ECC
+    flags = {"emu-key-blank": 1 << 18, "boot-mode-unchecked": 1 << 19,
+             "cgu-unchecked": 1 << 20, "dmc-unchecked": 1 << 21,
+             "public-key-blank": 1 << 22}
+    exclusive = []
+
+    # name: (offset, bytes, kind); kind: data, value, counter, readonly
+    fields = {
+        "huk": (0x05C, 32, "data"),
+        "rkek": (0x07C, 16, "data"),
+        "dek": (0x08C, 16, "data"),
+        "oem_public_key": (0x09C, 64, "data"),
+        "pvt_128key0": (0x0DC, 16, "data"),
+        "pvt_128key1": (0x0EC, 16, "data"),
+        "pvt_128key2": (0x0FC, 16, "data"),
+        "pvt_128key3": (0x10C, 16, "data"),
+        "ek": (0x11C, 32, "data"),
+        "secure_emu_key0": (0x13C, 16, "data"),
+        "secure_emu_key1": (0x14C, 16, "data"),
+        "emu_key_disable": (0x1D4, 4, "data"),
+        "public_key0": (0x1D8, 64, "data"),
+        "public_key1": (0x218, 64, "data"),
+        "boot_info": (0x268, 88, "data"),
+        "antiroll_nv_cntr": (0x2C0, 64, "counter"),
+        "gp1": (0x300, 64, "data"),
+        "bootModeDisable": (0x340, 4, "value"),
+        "preboot_ddr_cfg": (0x344, 48, "data"),
+        "stageID": (0x374, 8, "data"),
+        "fsn": (0x380, 16, "readonly"),
+    }
+    # The maximum of the counter is reported by the OTP library
+    counter_max = None
+    # The OTP library that a buffer carries, and its instruction set
+    library = ("sc598", LIB_ARCH_ARM64)
+
+    # The debug keys, and their 32-bit words: OpenOCD's USERKEY0-3
+    userkey_fields = {"secure_emu_key0": 4, "secure_emu_key1": 4}
+
+    # bootModeDisable is the top byte of its word (HRM OTP layout)
+    value_byte = {"bootModeDisable": 3}
+
+    # emu_key0_disable and emu_key1_disable share a word
+    bitfields = {
+        "emu_key_disable": {"emu_key0_disable": (0, 16),
+                            "emu_key1_disable": (16, 16)},
+    }
+
+    # Fields that hold adi_signtool keys, and the key file format
+    key_files = {
+        "public_key0": "ecdsa224-public",
+        "public_key1": "ecdsa224-public",
+        "pvt_128key0": "aes128",
+        "pvt_128key1": "aes128",
+        "pvt_128key2": "aes128",
+        "pvt_128key3": "aes128",
+    }
+
+    # Bytes U-Boot never writes: (offset, bytes, why)
+    guards = [
+        (0x2B8, 8, "the last two words of boot_info are reserved and "
+                   "otpTiming, the OTP read timing override"),
+        (0x37A, 2, "reserved half-word after stageID"),
+    ]
+
+    # bootModeDisable bits: bit n-1 = SYS_BMODE n (HRM "Boot Mode Disable")
+    boot_modes = {"spi-master": 0, "spi-slave": 1, "uart": 2, "linkport": 3,
+                  "ospi-master": 4, "emmc": 5}
+
+    # boot_info sub-fields (ADI_ROM_OTP_BOOT_INFO in cdefSC59x_rom.h, with
+    # the names of ROM_OTP_<name> in cdefSC598_family_rom_otpLayout.h),
+    # as bit-fields of its 32-bit words: group -> name -> (word, bit, width)
+    boot_info = {
+        "cgu": {
+            "ctl_WEN": (0, 0, 1), "div_WEN": (0, 1, 1), "div_DSEL": (0, 3, 5),
+            "div_CSEL": (0, 8, 5), "div_S0SEL": (0, 13, 3),
+            "div_SYSSEL": (0, 16, 5), "div_S1SEL": (0, 21, 3),
+            "div_OSEL": (0, 24, 7), "ctl_DF": (0, 31, 1),
+            "ctl_MSEL": (1, 0, 7), "ctl_S1SELEXEN": (1, 8, 1),
+            "auto_disable": (1, 9, 1), "clkoutsel_CLKOUTSEL": (1, 10, 5),
+            "clkoutsel_WEN": (1, 15, 1), "divex_S1SELEX": (1, 24, 8),
+            "oscwctl0_WEN": (2, 0, 1), "oscwctl0_HODF": (2, 1, 6),
+            "oscwctl0_HODEN": (2, 7, 1), "oscwctl0_CNGEN": (2, 8, 1),
+            "oscwctl0_BOUF": (2, 9, 5), "oscwctl0_BOUEN": (2, 14, 1),
+            "oscwctl0_FAULTEN": (2, 15, 1), "oscwctl0_MONDIS": (2, 16, 1),
+            "oscwctl0_FAULTPINDIS": (2, 17, 1), "oscwctl1_WEN": (3, 0, 1),
+            "oscwctl1_HODF": (3, 1, 6), "oscwctl1_HODEN": (3, 7, 1),
+            "oscwctl1_CNGEN": (3, 8, 1), "oscwctl1_BOUF": (3, 9, 5),
+            "oscwctl1_BOUEN": (3, 14, 1), "oscwctl1_FAULTEN": (3, 15, 1),
+            "oscwctl1_MONDIS": (3, 16, 1), "oscwctl1_FAULTPINDIS": (3, 17, 1),
+        },
+        "flash": {"flashStartAddress": (4, 0, 32)},
+        "bcmd": {
+            "spiFlashBootCmd": (5, 0, 32), "spiHostBootCmd": (6, 0, 32),
+            "lpBootCmd": (7, 0, 32), "uartBootCmd": (8, 0, 32),
+            "ospiFlashBootCmd": (9, 0, 32), "emmcBootCmd": (10, 0, 32),
+            "emmcStartAddress": (11, 0, 32), "lpddrBootCmd": (12, 0, 32),
+        },
+        "rdcr": {
+            "readTiming": (13, 0, 4), "writeTiming": (13, 4, 4),
+            "sampleEdgeSelection": (13, 8, 1), "loopbackEnable": (13, 9, 1),
+        },
+        "bcfg": {
+            "lockMonitor": (14, 0, 1), "dstCompare": (14, 16, 1),
+            "pubkey0Inv": (15, 0, 1), "pubkey1Inv": (15, 16, 1),
+            "privkey0Inv": (16, 0, 1), "privkey1Inv": (16, 16, 1),
+            "privkey2Inv": (17, 0, 1), "privkey3Inv": (17, 16, 1),
+            "dmcEn": (18, 0, 1), "dmcInv": (18, 16, 1),
+            "dmcDecDis": (19, 0, 1),
+        },
+    }
+
+
 class SocSandbox:
     name = "sandbox"
     soc_id = 0x584F4253  # "SBOX"
@@ -413,7 +658,9 @@ class SocNoKeys:
 SOCS = {"sandbox": SocSandbox,
         "sc58x": SocSC58x, "sc589": SocSC58x, "sc587": SocSC58x,
         "sc584": SocSC58x, "sc583": SocSC58x, "sc582": SocSC58x,
-        "sc84x": SocSC84x, "sc846": SocSC84x, "sc844": SocSC84x}
+        "sc84x": SocSC84x, "sc846": SocSC84x, "sc844": SocSC84x,
+        "sc594": SocSC594, "sc592": SocSC594, "sc591": SocSC594,
+        "sc598": SocSC598, "sc596": SocSC598, "sc595": SocSC598}
 
 
 class SpecError(Exception):
