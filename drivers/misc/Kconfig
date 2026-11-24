@@ -388,7 +388,7 @@ config ADSP_OTP_OTPC
 
 config ADSP_OTP_SC59X
 	bool "ADSP-SC59x OTP"
-	depends on ADSP_OTP && (SC59X || SC59X_64)
+	depends on ADSP_OTP && (SC59X || SC59X_64 || SANDBOX)
 	default y
 	select ADSP_OTP_OTPC
 	help

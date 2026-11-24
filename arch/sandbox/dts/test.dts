@@ -1179,10 +1179,23 @@
 		adi,rcu = <&adi_sc58x_rcu>;
 	};
 
-	/* ADSP-SC84x OTP, on an emulated OTP controller (asm/test.h) */
+	/*
+	 * ADSP-SC59x and ADSP-SC84x OTPs, on emulated OTP controllers
+	 * (asm/test.h)
+	 */
 	adi-sc84x-otp@e010000 {
 		compatible = "adi,adsp-sc846-otp";
 		reg = <0x0e010000 0x100>;
+	};
+
+	adi-sc594-otp@e020000 {
+		compatible = "adi,adsp-sc594-otp";
+		reg = <0x0e020000 0x100>;
+	};
+
+	adi-sc598-otp@e030000 {
+		compatible = "adi,adsp-sc598-otp";
+		reg = <0x0e030000 0x100>;
 	};
 
 	misc-test {

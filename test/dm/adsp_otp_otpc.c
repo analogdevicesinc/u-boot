@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * Tests for the ADI ADSP OTP driver: SoC families whose OTP is programmed
- * through an OTP library (adsp-otp-otpc.c, adsp-otp-sc84x.c). The tests run
- * on the emulated parts and the emulated OTP library in
- * drivers/misc/adsp-otpc-sandbox.c. Each test runs on every part, currently
- * the ADSP-SC84x.
+ * through an OTP library (adsp-otp-otpc.c, adsp-otp-sc59x.c,
+ * adsp-otp-sc84x.c). The tests run on the emulated parts and the emulated
+ * OTP library in drivers/misc/adsp-otpc-sandbox.c. Each test runs on the
+ * ADSP-SC594 family, the ADSP-SC598 family and the ADSP-SC84x.
  *
  * The tests cover reading, the checks on the library that a buffer
  * carries, programming through the library and reading back, the counter,
@@ -45,6 +45,9 @@
 #define BMD_BMODE(n)		BIT(24 + (n) - 1)
 #define BMD_OUT_OF_RANGE	BIT(0)
 
+/* ROM_BCMD_NOAUTO in a boot command */
+#define BCMD_NOAUTO	BIT(6)
+
 /* An ADSP-SC58x flag that these parts do not accept */
 #define SC58X_ONLY_FLAG	ADSP_OTP_SC58X_FLAG_FSN_COPY
 
@@ -77,6 +80,39 @@ static const struct boot_cfg sc84x_boot_cfg[] = {
 	{ SC84X_BI(28), 1, ADSP_OTP_SC84X_FLAG_WDT_UNCHECKED },
 };
 
+/* ADSP-SC594 family: boot_info at 0x278 */
+#define SC594_BI(word)	BI(0x278, word)
+static const struct boot_cfg sc594_boot_cfg[] = {
+	{ 0x340, BMD_BMODE(1), ADSP_OTP_SC59X_FLAG_BOOT_MODE_UNCHECKED },
+	{ SC594_BI(4), 0x1000, ADSP_OTP_SC59X_FLAG_BOOT_MODE_UNCHECKED },
+	{ SC594_BI(6), 1, ADSP_OTP_SC59X_FLAG_BOOT_MODE_UNCHECKED },
+	{ SC594_BI(10), 1, ADSP_OTP_SC59X_FLAG_BOOT_MODE_UNCHECKED },
+	{ SC594_BI(11), 1, ADSP_OTP_SC59X_FLAG_BOOT_MODE_UNCHECKED },
+	{ SC594_BI(0), 1, ADSP_OTP_SC59X_FLAG_CGU_UNCHECKED },
+	{ SC594_BI(3), 1, ADSP_OTP_SC59X_FLAG_CGU_UNCHECKED },
+	{ SC594_BI(15), 1, ADSP_OTP_SC59X_FLAG_DMC_UNCHECKED },
+	{ 0x344, 1, ADSP_OTP_SC59X_FLAG_DMC_UNCHECKED },
+	{ 0x370, 1, ADSP_OTP_SC59X_FLAG_DMC_UNCHECKED },
+};
+
+/* ADSP-SC598 family: boot_info at 0x268 */
+#define SC598_BI(word)	BI(0x268, word)
+static const struct boot_cfg sc598_boot_cfg[] = {
+	{ 0x340, BMD_BMODE(1), ADSP_OTP_SC59X_FLAG_BOOT_MODE_UNCHECKED },
+	{ SC598_BI(4), 0x1000, ADSP_OTP_SC59X_FLAG_BOOT_MODE_UNCHECKED },
+	{ SC598_BI(6), 1, ADSP_OTP_SC59X_FLAG_BOOT_MODE_UNCHECKED },
+	{ SC598_BI(12), 1, ADSP_OTP_SC59X_FLAG_BOOT_MODE_UNCHECKED },
+	{ SC598_BI(13), 1, ADSP_OTP_SC59X_FLAG_BOOT_MODE_UNCHECKED },
+	{ SC598_BI(14), BIT(0), ADSP_OTP_SC59X_FLAG_BOOT_MODE_UNCHECKED },
+	{ SC598_BI(14), BIT(16), ADSP_OTP_SC59X_FLAG_BOOT_MODE_UNCHECKED },
+	{ SC598_BI(0), 1, ADSP_OTP_SC59X_FLAG_CGU_UNCHECKED },
+	{ SC598_BI(3), 1, ADSP_OTP_SC59X_FLAG_CGU_UNCHECKED },
+	{ SC598_BI(18), 1, ADSP_OTP_SC59X_FLAG_DMC_UNCHECKED },
+	{ SC598_BI(19), 1, ADSP_OTP_SC59X_FLAG_DMC_UNCHECKED },
+	{ 0x344, 1, ADSP_OTP_SC59X_FLAG_DMC_UNCHECKED },
+	{ 0x370, 1, ADSP_OTP_SC59X_FLAG_DMC_UNCHECKED },
+};
+
 /**
  * struct part - the properties of a part that the tests use
  * @id: the emulated part
@@ -95,6 +131,8 @@ static const struct boot_cfg sc84x_boot_cfg[] = {
  * @emu_key_blank: the flag that allows locking with a blank debug key
  * @public_key_blank: the flag that allows locking without a public key
  * @all_boot_cfg: all the boot configuration flags
+ * @lock_flags: any further flags that are required to lock a part that
+ *	has only keys programmed
  * @boot_cfg: boot configuration settings
  * @nboot_cfg: number of entries in @boot_cfg
  */
@@ -115,9 +153,26 @@ struct part {
 	u32 emu_key_blank;
 	u32 public_key_blank;
 	u32 all_boot_cfg;
+	u32 lock_flags;
 	const struct boot_cfg *boot_cfg;
 	unsigned int nboot_cfg;
 };
+
+#define SC59X_PART							\
+	.huk = 0x05c,							\
+	.gp1 = 0x300,							\
+	.antiroll = 0x2c0,						\
+	.reserved = 0x15c,						\
+	.emu_key = { 0x13c, 0x14c },					\
+	.emu_key_disable = 0x1d4,					\
+	.public_key = { 0x1d8, 0x218 },					\
+	.bmd = 0x340,							\
+	.otp_timing = 0x2bc,						\
+	.emu_key_blank = ADSP_OTP_SC59X_FLAG_EMU_KEY_BLANK,		\
+	.public_key_blank = ADSP_OTP_SC59X_FLAG_PUBLIC_KEY_BLANK,	\
+	.all_boot_cfg = ADSP_OTP_SC59X_FLAG_BOOT_MODE_UNCHECKED |	\
+			ADSP_OTP_SC59X_FLAG_CGU_UNCHECKED |		\
+			ADSP_OTP_SC59X_FLAG_DMC_UNCHECKED
 
 static const struct part parts[] = {
 	[SANDBOX_ADSP_OTPC_SC84X] = {
@@ -143,6 +198,26 @@ static const struct part parts[] = {
 				ADSP_OTP_SC84X_FLAG_WDT_UNCHECKED,
 		.boot_cfg = sc84x_boot_cfg,
 		.nboot_cfg = ARRAY_SIZE(sc84x_boot_cfg),
+	},
+	[SANDBOX_ADSP_OTPC_SC594] = {
+		SC59X_PART,
+		.id = SANDBOX_ADSP_OTPC_SC594,
+		.node = "adi-sc594-otp@e020000",
+		.soc_id = ADSP_OTP_SC594_ID,
+		.public_key_inv = SC594_BI(12),
+		/* Flash boot detects its device; see the autodetect test */
+		.lock_flags = ADSP_OTP_SC594_FLAG_AUTODETECT_UNCHECKED,
+		.boot_cfg = sc594_boot_cfg,
+		.nboot_cfg = ARRAY_SIZE(sc594_boot_cfg),
+	},
+	[SANDBOX_ADSP_OTPC_SC598] = {
+		SC59X_PART,
+		.id = SANDBOX_ADSP_OTPC_SC598,
+		.node = "adi-sc598-otp@e030000",
+		.soc_id = ADSP_OTP_SC598_ID,
+		.public_key_inv = SC598_BI(15),
+		.boot_cfg = sc598_boot_cfg,
+		.nboot_cfg = ARRAY_SIZE(sc598_boot_cfg),
 	},
 };
 
@@ -314,6 +389,13 @@ static int test_format(struct unit_test_state *uts, const struct part *part)
 	ut_asserteq(-EINVAL,
 		    adsp_otp_write_buffer(dev, buf_finish_soc(&b, ADSP_OTP_SC58X_ID,
 							      0)));
+	/* Neither ADSP-SC59x family accepts a buffer for the other */
+	ut_asserteq(-EINVAL,
+		    adsp_otp_write_buffer(dev,
+					  buf_finish_soc(&b, part->soc_id ==
+							 ADSP_OTP_SC598_ID ?
+							 ADSP_OTP_SC594_ID :
+							 ADSP_OTP_SC598_ID, 0)));
 	ut_asserteq(-EINVAL,
 		    adsp_otp_write_buffer(dev, buf_finish(part, &b,
 							  SC58X_ONLY_FLAG)));
@@ -524,7 +606,7 @@ DM_TEST(dm_test_adsp_otp_otpc_boot_cfg, UTF_SCAN_FDT);
 /* The conditions for locking; once locked, nothing more is programmed */
 static int test_lock(struct unit_test_state *uts, const struct part *part)
 {
-	const u32 lock = ADSP_OTP_BUF_FLAG_LOCK;
+	const u32 lock = ADSP_OTP_BUF_FLAG_LOCK | part->lock_flags;
 	const u32 dry_lock = lock | ADSP_OTP_BUF_FLAG_DRY_RUN;
 	struct udevice *dev;
 	struct otp_buf b;
@@ -627,6 +709,71 @@ static int dm_test_adsp_otp_otpc_lock(struct unit_test_state *uts)
 }
 DM_TEST(dm_test_adsp_otp_otpc_lock, UTF_SCAN_FDT);
 
+/*
+ * ADSP-SC594 family, anomaly 20000110: a locked part must not detect its
+ * flash device automatically. The ADSP-SC598 family has no such rule.
+ */
+static int dm_test_adsp_otp_otpc_autodetect(struct unit_test_state *uts)
+{
+	const u32 boot_mode = ADSP_OTP_SC59X_FLAG_BOOT_MODE_UNCHECKED;
+	const u32 dry_lock = ADSP_OTP_BUF_FLAG_LOCK | ADSP_OTP_BUF_FLAG_DRY_RUN;
+	const struct part *sc594 = &parts[SANDBOX_ADSP_OTPC_SC594];
+	const struct part *sc598 = &parts[SANDBOX_ADSP_OTPC_SC598];
+	struct udevice *dev;
+	struct otp_buf b;
+
+	ut_assertok(setup(uts, sc594, &dev));
+
+	buf_start(sc594, &b);
+	buf_data(&b, sc594->public_key[0], test_key, sizeof(test_key));
+	buf_data(&b, sc594->emu_key[0], test_key, sizeof(test_key));
+	ut_asserteq(-EPERM,
+		    adsp_otp_write_buffer(dev, buf_finish(sc594, &b, dry_lock)));
+	ut_assertok(adsp_otp_write_buffer(dev,
+					  buf_finish(sc594, &b, dry_lock |
+						     ADSP_OTP_SC594_FLAG_AUTODETECT_UNCHECKED)));
+
+	/* Detection is disabled for SPI flash boot only */
+	buf_word(&b, SC594_BI(5), BCMD_NOAUTO);
+	ut_asserteq(-EPERM,
+		    adsp_otp_write_buffer(dev, buf_finish(sc594, &b, dry_lock |
+							  boot_mode)));
+	/* OSPI flash boot is disabled */
+	buf_word(&b, sc594->bmd, BMD_BMODE(5));
+	ut_assertok(adsp_otp_write_buffer(dev, buf_finish(sc594, &b, dry_lock |
+							  boot_mode)));
+
+	/* The same with the two boot modes exchanged */
+	buf_start(sc594, &b);
+	buf_data(&b, sc594->public_key[0], test_key, sizeof(test_key));
+	buf_data(&b, sc594->emu_key[0], test_key, sizeof(test_key));
+	buf_word(&b, sc594->bmd, BMD_BMODE(1));
+	ut_asserteq(-EPERM,
+		    adsp_otp_write_buffer(dev, buf_finish(sc594, &b, dry_lock |
+							  boot_mode)));
+	buf_word(&b, SC594_BI(9), BCMD_NOAUTO);
+	ut_assertok(adsp_otp_write_buffer(dev, buf_finish(sc594, &b, dry_lock |
+							  boot_mode)));
+
+	/* The rule only applies to locking */
+	buf_start(sc594, &b);
+	buf_word(&b, sc594->gp1, 1);
+	ut_assertok(adsp_otp_write_buffer(dev, buf_finish(sc594, &b, 0)));
+
+	ut_assertok(setup(uts, sc598, &dev));
+	buf_start(sc598, &b);
+	buf_data(&b, sc598->public_key[0], test_key, sizeof(test_key));
+	buf_data(&b, sc598->emu_key[0], test_key, sizeof(test_key));
+	ut_assertok(adsp_otp_write_buffer(dev, buf_finish(sc598, &b, dry_lock)));
+	ut_asserteq(-EINVAL,
+		    adsp_otp_write_buffer(dev,
+					  buf_finish(sc598, &b, dry_lock |
+						     ADSP_OTP_SC594_FLAG_AUTODETECT_UNCHECKED)));
+
+	return 0;
+}
+DM_TEST(dm_test_adsp_otp_otpc_autodetect, UTF_SCAN_FDT);
+
 /* Failures of the controller are always reported */
 static int test_faults(struct unit_test_state *uts, const struct part *part)
 {
@@ -685,6 +832,7 @@ static int test_faults(struct unit_test_state *uts, const struct part *part)
 		    adsp_otp_write_buffer(dev,
 					  buf_finish(part, &b,
 						     ADSP_OTP_BUF_FLAG_LOCK |
+						     part->lock_flags |
 						     part->emu_key_blank |
 						     part->public_key_blank)));
 
