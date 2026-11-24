@@ -24,6 +24,7 @@
 #include <u-boot/crc.h>
 
 #include "../../drivers/misc/adsp-otp.h"
+#include "adsp_otp.h"
 
 /* ADSP-SC58x OTP offsets */
 #define HUK		0x000
@@ -71,75 +72,9 @@
 #define BAD_SOC_FLAG		BIT(30)
 #define BAD_ENTRY_TYPE		7
 
-struct otp_buf {
-	u8 data[512];
-	u32 len;
-	u32 count;
-};
-
-static void buf_init(struct otp_buf *b)
-{
-	memset(b, 0, sizeof(*b));
-	b->len = sizeof(struct adsp_otp_buf_hdr);
-}
-
-static void buf_entry(struct otp_buf *b, u16 type, u32 offset,
-		      const void *data, u32 len)
-{
-	struct adsp_otp_buf_entry e = {
-		.type = cpu_to_le16(type),
-		.offset = cpu_to_le32(offset),
-		.length = cpu_to_le32(len),
-	};
-
-	memcpy(b->data + b->len, &e, sizeof(e));
-	b->len += sizeof(e);
-	memcpy(b->data + b->len, data, len);
-	b->len += ALIGN(len, ADSP_OTP_BUF_ALIGN);
-	b->count++;
-}
-
-static void buf_data(struct otp_buf *b, u32 offset, const void *data, u32 len)
-{
-	buf_entry(b, ADSP_OTP_ENTRY_DATA, offset, data, len);
-}
-
-static void buf_word(struct otp_buf *b, u32 offset, u32 val)
-{
-	__le32 v = cpu_to_le32(val);
-
-	buf_data(b, offset, &v, sizeof(v));
-}
-
-static void buf_counter(struct otp_buf *b, u32 offset, u32 count)
-{
-	__le32 v = cpu_to_le32(count);
-
-	buf_entry(b, ADSP_OTP_ENTRY_COUNTER, offset, &v, sizeof(v));
-}
-
-static void buf_crc(struct otp_buf *b)
-{
-	struct adsp_otp_buf_hdr *hdr = (void *)b->data;
-
-	hdr->crc32 = 0;
-	hdr->crc32 = cpu_to_le32(crc32(0, b->data, b->len));
-}
-
 static const void *buf_finish(struct otp_buf *b, u32 flags)
 {
-	struct adsp_otp_buf_hdr *hdr = (void *)b->data;
-
-	hdr->magic = cpu_to_le32(ADSP_OTP_BUF_MAGIC);
-	hdr->version = cpu_to_le16(ADSP_OTP_BUF_VERSION);
-	hdr->hdr_size = cpu_to_le16(sizeof(*hdr));
-	hdr->soc_id = cpu_to_le32(ADSP_OTP_SC58X_ID);
-	hdr->flags = cpu_to_le32(flags);
-	hdr->total_size = cpu_to_le32(b->len);
-	hdr->num_entries = cpu_to_le32(b->count);
-	buf_crc(b);
-
-	return b->data;
+	return buf_finish_soc(b, ADSP_OTP_SC58X_ID, flags);
 }
 
 static u32 *reg(ulong addr)
@@ -267,6 +202,11 @@ static int dm_test_adsp_otp_format(struct unit_test_state *uts)
 	/* Unknown entry type */
 	buf_init(&b);
 	buf_entry(&b, BAD_ENTRY_TYPE, GP1, test_key, sizeof(u32));
+	ut_asserteq(-EINVAL, adsp_otp_write_buffer(dev, buf_finish(&b, 0)));
+
+	/* An OTP library, which this part does not use */
+	buf_init(&b);
+	buf_entry(&b, ADSP_OTP_ENTRY_LIBRARY, 0, test_key, sizeof(test_key));
 	ut_asserteq(-EINVAL, adsp_otp_write_buffer(dev, buf_finish(&b, 0)));
 
 	/* Nothing was programmed */
@@ -657,8 +597,10 @@ static int check_soc(struct unit_test_state *uts,
 			ut_assertf(f->words == 1 && f->val_mask,
 				   "%s: a value is one word, with a mask\n",
 				   f->name);
+		/* The counter maximum is in the data or enforced by check() */
 		if (f->kind == ADSP_OTP_COUNTER)
-			ut_assertf(f->counter_max, "%s: no maximum\n",
+			ut_assertf(f->counter_max || soc->ops->check,
+				   "%s: no maximum\n",
 				   f->name);
 		end = f->offset + adsp_otp_field_bytes(f);
 	}

@@ -379,13 +379,16 @@ config ADSP_OTP_SC58X
 config ADSP_OTP_OTPC
 	bool
 	help
-	  The part of the ADSP OTP driver that operates the OTP controller
-	  (OTPC) itself, for the SoC families that are not read and
-	  programmed through their boot ROM.
+	  The part of the ADSP OTP driver for the SoC families whose OTP is
+	  programmed through an OTP library from Analog Devices. The library
+	  is a small binary that a "fuse writebuff" buffer carries and that
+	  U-Boot executes. On sandbox, this code runs on emulated parts with
+	  an emulated library, for the unit tests of the driver
+	  (test/dm/adsp_otp_otpc.c).
 
 config ADSP_OTP_SC84X
 	bool "ADSP-SC84x OTP"
-	depends on ADSP_OTP && SC846
+	depends on ADSP_OTP && (SC846 || SANDBOX)
 	default y
 	select ADSP_OTP_OTPC
 	help

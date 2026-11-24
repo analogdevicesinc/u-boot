@@ -436,4 +436,137 @@ unsigned int sandbox_adsp_rom_pgm_calls(void);
  */
 unsigned int sandbox_adsp_rom_unbracketed_calls(void);
 
+/*
+ * Emulated parts whose OTP is programmed through an OTP library
+ * (drivers/misc/adsp-otpc-sandbox.c), for the ADSP OTP driver tests:
+ * currently the ADSP-SC84x.
+ * The emulation provides the OTP of each part, the registers of its OTP
+ * controller (OTPC) that the driver reads, and the OTP library that a
+ * buffer for the part carries.
+ */
+enum sandbox_adsp_otpc_part {
+	SANDBOX_ADSP_OTPC_SC84X,
+	SANDBOX_ADSP_OTPC_PARTS,
+};
+
+/* The address of the OTPC registers of a part, as in its node in test.dts */
+#define SANDBOX_ADSP_OTPC_REGS(part)	(0x0e010000 + (part) * 0x10000)
+
+/* Size in bytes of the emulated OTP library of a part */
+#define SANDBOX_ADSP_OTPC_LIB_SIZE	64
+/* The maximum of the counter that the emulated library reports */
+#define SANDBOX_ADSP_OTPC_COUNTER_MAX	12
+
+/*
+ * Values that sandbox_adsp_otpc_inject() accepts in place of an offset, to
+ * inject a fault for the counter or for the lock
+ */
+#define SANDBOX_ADSP_OTPC_AT_COUNTER	0xfffffff0
+#define SANDBOX_ADSP_OTPC_AT_LOCK	0xfffffff1
+
+/**
+ * enum sandbox_adsp_otpc_fault - a fault that sandbox_adsp_otpc_inject()
+ * injects at an offset in the OTP area
+ * @SANDBOX_ADSP_OTPC_OK: no fault
+ * @SANDBOX_ADSP_OTPC_LEAKY: the unit is programmed, but reads as blank
+ * @SANDBOX_ADSP_OTPC_PMC_FAIL: the library reports an OTPC error for the
+ *	unit
+ * @SANDBOX_ADSP_OTPC_PMC_HANG: the library reports a timeout for the unit
+ * @SANDBOX_ADSP_OTPC_PMC_BUSY: the library reports that the OTPC is busy,
+ *	for any unit
+ * @SANDBOX_ADSP_OTPC_READ_ERROR: reading the word fails
+ * @SANDBOX_ADSP_OTPC_STALE_ERROR: OTPC_STAT holds an error from an earlier
+ *	access
+ * @SANDBOX_ADSP_OTPC_NOT_READ_MODE: the OTPC is not in read mode
+ * @SANDBOX_ADSP_OTPC_LIB_REFUSES: the init() of the library refuses the
+ *	caller
+ * @SANDBOX_ADSP_OTPC_LIB_INCOMPLETE: the init() of the library omits a
+ *	function
+ *
+ * A fault only occurs once.
+ */
+enum sandbox_adsp_otpc_fault {
+	SANDBOX_ADSP_OTPC_OK,
+	SANDBOX_ADSP_OTPC_LEAKY,
+	SANDBOX_ADSP_OTPC_PMC_FAIL,
+	SANDBOX_ADSP_OTPC_PMC_HANG,
+	SANDBOX_ADSP_OTPC_PMC_BUSY,
+	SANDBOX_ADSP_OTPC_READ_ERROR,
+	SANDBOX_ADSP_OTPC_STALE_ERROR,
+	SANDBOX_ADSP_OTPC_NOT_READ_MODE,
+	SANDBOX_ADSP_OTPC_LIB_REFUSES,
+	SANDBOX_ADSP_OTPC_LIB_INCOMPLETE,
+};
+
+/**
+ * sandbox_adsp_otpc_init() - set up a blank, open part in the secure state,
+ * as it is after a reset
+ * @part: the part
+ */
+void sandbox_adsp_otpc_init(enum sandbox_adsp_otpc_part part);
+
+/**
+ * sandbox_adsp_otpc_reset() - emulate a reset: a programmed lock takes
+ * effect
+ * @part: the part
+ */
+void sandbox_adsp_otpc_reset(enum sandbox_adsp_otpc_part part);
+
+/**
+ * sandbox_adsp_otpc_inject() - inject a fault
+ * @part: the part
+ * @fault: the fault
+ * @offset: the offset in the OTP area of the unit or word that the fault
+ *	applies to, or SANDBOX_ADSP_OTPC_AT_COUNTER or SANDBOX_ADSP_OTPC_AT_LOCK
+ */
+void sandbox_adsp_otpc_inject(enum sandbox_adsp_otpc_part part,
+			      enum sandbox_adsp_otpc_fault fault,
+			      unsigned int offset);
+
+/**
+ * sandbox_adsp_otpc_library() - get the emulated OTP library of a part, in
+ * the form in which a buffer for the part carries it
+ * @part: the part
+ * @lib: buffer for the library, of SANDBOX_ADSP_OTPC_LIB_SIZE bytes
+ *
+ * Return: the size of the library
+ */
+unsigned int sandbox_adsp_otpc_library(enum sandbox_adsp_otpc_part part,
+				       void *lib);
+
+/**
+ * sandbox_adsp_otpc_otp() - get the emulated OTP area; byte n is at OTP
+ * offset n
+ * @part: the part
+ *
+ * Return: the OTP
+ */
+u8 *sandbox_adsp_otpc_otp(enum sandbox_adsp_otpc_part part);
+
+/**
+ * sandbox_adsp_otpc_count() - get the value of the counter of the part
+ * @part: the part
+ *
+ * Return: the value
+ */
+u32 sandbox_adsp_otpc_count(enum sandbox_adsp_otpc_part part);
+
+/**
+ * sandbox_adsp_otpc_units() - get the number of units that the emulated
+ * library has programmed since sandbox_adsp_otpc_init(): each 16-bit unit
+ * of data, each count of the counter, and the lock count as one unit
+ * @part: the part
+ *
+ * Return: the number of units
+ */
+unsigned int sandbox_adsp_otpc_units(enum sandbox_adsp_otpc_part part);
+
+/**
+ * sandbox_adsp_otpc_set_secure() - set whether U-Boot is treated as running
+ * in the secure state, which is required to access the OTP; the default
+ * is true
+ * @secure: true if U-Boot is to be treated as running in the secure state
+ */
+void sandbox_adsp_otpc_set_secure(bool secure);
+
 #endif

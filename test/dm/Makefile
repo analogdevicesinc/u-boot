@@ -69,6 +69,7 @@ obj-$(CONFIG_DM_MDIO) += mdio.o
 obj-$(CONFIG_DM_MDIO_MUX) += mdio_mux.o
 obj-$(CONFIG_MEMORY) += memory.o
 obj-$(CONFIG_ADSP_OTP_SC58X) += adsp_otp.o
+obj-$(CONFIG_ADSP_OTP_OTPC) += adsp_otp_otpc.o
 obj-$(CONFIG_MISC) += misc.o
 obj-$(CONFIG_DM_MMC) += mmc.o
 obj-$(CONFIG_CMD_MUX) += mux-cmd.o

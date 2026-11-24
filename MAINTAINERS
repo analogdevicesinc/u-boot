@@ -659,7 +659,7 @@ F:	include/configs/sc5*
 F:	include/dt-bindings/clock/adi-sc5xx-clock.h
 F:	include/dt-bindings/pinctrl/adi-adsp.h
 F:	include/env/adi/
-F:	test/dm/adsp_otp.c
+F:	test/dm/adsp_otp*
 F:	tools/adsp_otp_buf.py
 
 ARM SNAPDRAGON
