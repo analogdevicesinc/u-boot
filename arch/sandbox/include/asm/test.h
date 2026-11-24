@@ -439,13 +439,15 @@ unsigned int sandbox_adsp_rom_unbracketed_calls(void);
 /*
  * Emulated parts whose OTP is programmed through an OTP library
  * (drivers/misc/adsp-otpc-sandbox.c), for the ADSP OTP driver tests:
- * currently the ADSP-SC84x.
+ * the ADSP-SC594 family, the ADSP-SC598 family and the ADSP-SC84x.
  * The emulation provides the OTP of each part, the registers of its OTP
  * controller (OTPC) that the driver reads, and the OTP library that a
  * buffer for the part carries.
  */
 enum sandbox_adsp_otpc_part {
 	SANDBOX_ADSP_OTPC_SC84X,
+	SANDBOX_ADSP_OTPC_SC594,
+	SANDBOX_ADSP_OTPC_SC598,
 	SANDBOX_ADSP_OTPC_PARTS,
 };
 
