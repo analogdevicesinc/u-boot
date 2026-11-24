@@ -311,5 +311,7 @@ int adsp_otp_verify_field(struct udevice *dev,
 /* SoC families: their data, each starting with its struct adsp_otp_soc */
 struct adi_sc58x_soc;
 extern const struct adi_sc58x_soc adi_sc58x_soc;
+struct adsp_otpc_soc;
+extern const struct adsp_otpc_soc adi_sc84x_soc;
 
 #endif /* __ADSP_OTP_H */

@@ -880,6 +880,9 @@ static const struct udevice_id adsp_otp_ids[] = {
 #if IS_ENABLED(CONFIG_ADSP_OTP_SC58X)
 	{ .compatible = "adi,adsp-sc589-otp", .data = (ulong)&adi_sc58x_soc },
 #endif
+#if IS_ENABLED(CONFIG_ADSP_OTP_SC84X)
+	{ .compatible = "adi,adsp-sc846-otp", .data = (ulong)&adi_sc84x_soc },
+#endif
 	{ }
 };
 
