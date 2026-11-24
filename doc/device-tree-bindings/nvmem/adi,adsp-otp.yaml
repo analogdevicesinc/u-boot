@@ -12,8 +12,8 @@ maintainers:
 description: |
   Analog Devices ADSP processors contain one-time programmable (OTP)
   memory that holds keys, boot configuration and general purpose customer
-  data. This binding covers the ADSP-SC58x and ADSP-SC84x families. The
-  OTP is controlled by the OTP controller (OTPC).
+  data. This binding covers the ADSP-SC58x, ADSP-SC59x and ADSP-SC84x
+  families. The OTP is controlled by the OTP controller (OTPC).
 
   On the ADSP-SC58x, reading, programming and locking the OTP are done
   through functions of the on-chip boot ROM, which implement the
@@ -24,9 +24,9 @@ description: |
   the SHARC+ cores are held in reset or idle, so that the OTP is only
   programmed while they are.
 
-  On the ADSP-SC84x, the OTP is programmed through the OTPC. It is read at
-  the address at which it is memory-mapped. This address is fixed for the
-  part and is therefore not described.
+  On the ADSP-SC59x and the ADSP-SC84x, the OTP is programmed through the
+  OTPC. It is read at the address at which it is memory-mapped. This
+  address is fixed for each part and is therefore not described.
 
 allOf:
   - $ref: nvmem.yaml#
@@ -54,7 +54,19 @@ properties:
               - adi,adsp-sc587-otp
           - const: adi,adsp-sc589-otp
       - enum:
+          - adi,adsp-sc594-otp
+          - adi,adsp-sc598-otp
           - adi,adsp-sc846-otp
+      - items:
+          - enum:
+              - adi,adsp-sc591-otp
+              - adi,adsp-sc592-otp
+          - const: adi,adsp-sc594-otp
+      - items:
+          - enum:
+              - adi,adsp-sc595-otp
+              - adi,adsp-sc596-otp
+          - const: adi,adsp-sc598-otp
       - items:
           - const: adi,adsp-sc844-otp
           - const: adi,adsp-sc846-otp
@@ -86,7 +98,7 @@ examples:
     };
   - |
     otp@31011000 {
-        compatible = "adi,adsp-sc846-otp";
+        compatible = "adi,adsp-sc598-otp";
         reg = <0x31011000 0x100>;
     };
 ...

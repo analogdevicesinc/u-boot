@@ -104,6 +104,10 @@
 	};
 };
 
+&otp {
+	compatible = "adi,adsp-sc598-otp";
+};
+
 &clk {
 	compatible = "adi,sc598-clocks";
 	reg = <0x3108d000 0x1000>,
