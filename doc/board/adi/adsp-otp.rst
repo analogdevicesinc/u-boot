@@ -5,8 +5,9 @@ ADSP OTP memory
 
 The ADI ADSP OTP driver (``drivers/misc/adsp-otp*``, ``CONFIG_ADSP_OTP``) reads,
 programs and locks the one-time programmable (OTP) memory of Analog Devices
-ADSP processors, currently the ADSP-SC58x. OTP bits can be changed from 0 to 1
-once and never back; programming and locking are irreversible.
+ADSP processors, currently the ADSP-SC58x and the ADSP-SC84x. OTP bits can be
+changed from 0 to 1 once and never back; programming and locking are
+irreversible.
 
 It provides the ``fuse`` commands (``CONFIG_CMD_FUSE``):
 
@@ -20,13 +21,20 @@ It provides the ``fuse`` commands (``CONFIG_CMD_FUSE``):
 ``fuse override``                             not supported
 ============================================  =======================================
 
-Bank *n* is the *n*-th ADSP OTP device, bank 0 on the ADSP-SC58x. The
+Bank *n* is the *n*-th ADSP OTP device. These processors have one OTP device,
+bank 0. The
 ``fuse`` command addresses 32-bit words (word = OTP byte offset / 4, with the
-offsets of the SoC's OTP layout, see `ADSP-SC58x`_); a word's value is its 4
-bytes taken as a little-endian number. Reserved words read as 0. This is only
-how the generic command addresses the OTP: programming works in the SoC's
-write units (16-bit half-words on the ADSP-SC58x), and ``fuse prog`` only
-programs the non-zero units of the word it is given.
+offsets of the SoC's OTP layout, see `ADSP-SC58x`_ and `ADSP-SC84x`_); a
+word's value is its 4 bytes taken as a little-endian number. Reserved words
+read as 0. This is only how the generic command addresses the OTP:
+programming works in the SoC's write units (16-bit half-words on every SoC
+so far), and ``fuse prog`` only programs the non-zero units of the word it
+is given.
+
+On the ADSP-SC84x, programming requires the OTP
+library that a buffer carries (see `The OTP library`_). ``fuse prog`` is
+therefore not supported on these parts, and ``fuse read`` shows the
+anti-rollback counter in the encoding in which the OTP stores it.
 
 ``fuse writebuff`` is the way to provision a part: one buffer describes
 everything to program, and, optionally, locking the part for secure boot.
@@ -47,7 +55,8 @@ Typical use, with a buffer built by ``tools/adsp_otp_buf.py`` (see `Tool`_)::
 
 ``fuse writebuff`` asks for confirmation before it looks at the buffer, so it
 asks for a dry run too; ``-y`` skips the question, which is only safe for a
-buffer known to be a dry run.
+buffer known to be a dry run. The OTP area is 0xe4 words on the ADSP-SC58x
+and 0xde words on the ADSP-SC84x.
 
 Buffer format
 -------------
@@ -63,7 +72,9 @@ Offset  Size   Name             Value
 0x00    4      ``magic``        0x50544f41 ("AOTP")
 0x04    2      ``version``      1
 0x06    2      ``hdr_size``     32
-0x08    4      ``soc_id``       the SoC family, e.g. 0x38354353 ("SC58")
+0x08    4      ``soc_id``       the SoC family, for example 0x38354353
+                                ("SC58"); the ids are defined in
+                                ``include/adsp_otp.h``
 0x0c    4      ``flags``        see below
 0x10    4      ``total_size``   whole buffer in bytes, header included,
                                 a multiple of 4, at most 64 KiB
@@ -79,24 +90,31 @@ to a multiple of 4 bytes):
 ======  =====  ============  =================================================
 Offset  Size   Name          Value
 ======  =====  ============  =================================================
-0x00    2      ``type``      1: DATA, 2: COUNTER
+0x00    2      ``type``      1: DATA, 2: COUNTER, 3: LIBRARY
 0x02    2      ``reserved``  0
 0x04    4      ``offset``    DATA: OTP byte offset, a multiple of the
                              write size. COUNTER: offset of the counter
-                             field
+                             field. LIBRARY: 0
 0x08    4      ``length``    DATA: number of data bytes, a non-zero
-                             multiple of the write size. COUNTER: 4
+                             multiple of the write size. COUNTER: 4.
+                             LIBRARY: size of the library
 ======  =====  ============  =================================================
 
 * **DATA** requests bytes at an OTP offset, in OTP address order: the
   first data byte goes to ``offset``, the next to ``offset + 1``, and so on.
   ``offset`` and ``length`` must be multiples of the SoC's write size, the
-  unit the OTP is programmed in (2 bytes, a 16-bit half-word, on the
-  ADSP-SC58x). An entry may cover part of a field, a whole field or several
-  fields. Write units that are zero request nothing, so fields can be left
+  unit the OTP is programmed in (2 bytes, a 16-bit half-word, on every
+  supported family). An entry may cover part of a field, a whole field or
+  several fields. Write units that are zero request nothing, so fields can be left
   out or filled in part.
 * **COUNTER** requests a counter value (a ``__le32``), e.g. the
   anti-rollback counter, which the OTP stores in an encoding of its own.
+* **LIBRARY** carries the OTP library of the SoC family, for the families
+  whose OTP is programmed through a library (see `The OTP library`_). The
+  data of the entry is the library binary, unchanged. A buffer contains at
+  most one LIBRARY entry, at any position among its entries. A buffer for
+  such a family is refused if it has no LIBRARY entry, and a buffer for any
+  other family is refused if it has one.
 
 The entries must end exactly at ``total_size``. Unknown versions, flags,
 entry types and non-zero reserved fields are rejected, so that a buffer
@@ -112,7 +130,8 @@ Bit        Name                  Meaning
 1          DRY_RUN               check and report what would be done, program
                                  nothing
 2-15                             reserved, 0
-16-31                            SoC specific (ADSP-SC58x: `Locking`_)
+16-31                            SoC specific (`Locking`_ for the ADSP-SC58x,
+                                 `OTP area and flags`_ for the ADSP-SC84x)
 =========  ====================  ==============================================
 
 Rules
@@ -123,8 +142,9 @@ part's current OTP content, before anything is programmed:
 
 * The part must be open: not locked, not "unlocked" (failure analysis), and
   its lock not programmed (it takes effect at the next reset).
-* The OTP is programmed in write units (on the ADSP-SC58x 16-bit
-  half-words, each with its own ECC), and each unit can be programmed once.
+* The OTP is programmed in write units (16-bit half-words, each with its
+  own ECC, on every supported family), and each unit can be programmed
+  once.
   For each requested unit: 0 or equal to the current value is skipped;
   otherwise the current value must be blank (0), or the request fails
   (``-EEXIST``). A request repeated after succeeding changes nothing.
@@ -135,8 +155,8 @@ part's current OTP content, before anything is programmed:
 * The SoC's rules for the content after the request must hold, e.g. that the
   part still boots, and, with LOCK, that secure boot has what it needs.
 
-Then the SoC programs the request in the order it needs (on the ADSP-SC58x
-field by field, each read back before the next, then the counter), the
+Then the SoC programs the request in the order it needs (on every supported
+family field by field, each read back before the next, then the counter), the
 whole OTP area is read back and compared with the expected content, and
 only then, with LOCK, is the part locked. An error while programming stops
 the request: fields programmed before stay programmed and the failing one
@@ -302,6 +322,253 @@ ROM behaviour and anomalies
 * 20000003, SPU MMR access faults: the driver does not use ``SPU_SECURECHK``;
   U-Boot runs as a secure master.
 
+ADSP-SC84x
+----------
+
+The OTP of the ADSP-SC84x is programmed through its OTP controller (OTPC).
+The programming procedure is not published: the Hardware Reference Manual
+refers to the OTP service of the Analog Devices system services for CCES
+(``services/otp``, the "SSLDD OTP library"), which is distributed as a
+binary. The boot ROM cannot be used either, because its programming
+functions are not published for these parts.
+
+For this reason, the driver (``drivers/misc/adsp-otp-otpc.c``) does not
+program these parts itself. The programming is done by an OTP library that
+the buffer carries (see `The OTP library`_). The driver implements
+everything that is public: the OTP layout, the rules about what may be
+programmed, and the verification that the programmed data reads back
+correctly.
+
+Reading does not require a library. The driver reads the OTP at the address
+at which it is memory-mapped (``ROM_OTP_BASE_ADDR`` in the CCES headers);
+the boot ROM leaves the OTPC in the read mode that this requires. ``fuse
+read``, ``fuse cmp`` and ``fuse readm`` work in this way, and they show the
+anti-rollback counter in the encoding in which the OTP stores it. Nothing
+can be programmed without a library, so ``fuse prog`` is not supported on
+these parts.
+
+The driver itself only reads three OTPC registers: ``OTPC_CTL``, to check
+that the OTPC is in read mode, ``OTPC_STAT`` and ``OTPC_SECU_STATE``. They
+are defined in the CCES device headers (``sys/ADSP-SC84x.h``), and the last
+two are also described in the Hardware Reference Manual. The device tree
+node provides the address of the OTPC registers
+(``doc/device-tree-bindings/nvmem/adi,adsp-otp.yaml``). The address at which
+the OTP is memory-mapped is part of the family data in the driver.
+
+The OTP and the OTPC are secure resources: an access from the non-secure
+state causes a bus error. The driver only probes if U-Boot proper runs at
+EL3. This is the case when SPL starts U-Boot directly, but not when TF-A
+starts it.
+
+The OTP library
+~~~~~~~~~~~~~~~
+
+The OTP library is a small position-independent binary from Analog Devices.
+There is one library for each SoC family: ``adsp-uboot-otp-lib-sc84x.bin``
+for the ADSP-SC84x (ADSP-SC844, SC846). A library contains only the parts of
+OTP programming that are not published. It provides functions that read the
+OTP, program it, read and advance the anti-rollback counter, lock the part,
+and report whether the lock has been programmed. Its interface is defined in
+``include/adsp_otp_lib.h``. Analog Devices distributes the libraries as
+binaries. Neither the binaries nor their sources are part of U-Boot.
+
+A buffer for these parts carries the library in a LIBRARY entry, which
+``tools/adsp_otp_buf.py`` adds automatically (see `Tool`_). For each buffer,
+the driver does the following:
+
+* It checks the header of the library: the magic number, the ABI major
+  version (a later minor version only adds functions), the SoC family, the
+  instruction set (AArch64) and the size. It also refuses a library that is
+  older than the minimum version that the driver requires for the family.
+* It copies the library from the buffer into its own memory and flushes the
+  caches for that memory.
+* It calls ``init()``, which is the first code after the header and which
+  returns the functions of the library to the driver.
+* It uses the library for every operation that the buffer requests,
+  including reads, and discards it when the buffer has been processed.
+
+The library has no data of its own. The driver passes it the mapped
+addresses of the OTPC and of the OTP, a function that returns the time, and
+a function that services the watchdog. When an operation fails, the library
+reports the status of the OTPC to the driver.
+
+The library runs with the same privileges as U-Boot, and the driver does not
+authenticate it. Only pass a buffer to ``fuse writebuff`` if its library is
+known to come from Analog Devices.
+
+A library ends with its build information: the commit that it was built
+from, whether the source had been modified since that commit, and the
+versions of the compiler and the linker. The driver does not use it. The
+buffer tool prints it, together with the SHA-256 of the library, which
+identifies the binary (see `Tool`_).
+
+The library reports the maximum value of the anti-rollback counter, and a
+request for a higher count is refused. With LOCK, the library programs the
+lock, which takes effect at the next reset. Until then, the library reports
+that the lock is programmed, and the driver refuses further requests. A part
+whose ``OTPC_SECU_STATE.PARTLOCK`` field indicates neither an open nor a
+locked part is also refused.
+
+Boot configuration
+~~~~~~~~~~~~~~~~~~
+
+The boot ROM applies the boot configuration on every boot, before any
+application code runs. A setting that does not work can therefore
+permanently prevent the part from booting. Unlike on the ADSP-SC58x, the
+driver does not try to validate these settings. Instead, each group of
+settings is refused unless the request carries the corresponding
+``*_UNCHECKED`` flag, with which the user takes responsibility for the
+settings (see `OTP area and flags`_). Everything in the OTP area is boot
+configuration, except the keys, the key invalidation bits in ``boot_info``,
+``emu_key_disable``, the counter, ``gp1`` and ``stageID``. ``otpTiming``,
+the OTP read timing override in the last word of ``boot_info``, is never
+written, regardless of the flags: a wrong value makes the OTP unreadable,
+and the part then fails to boot.
+
+Conditions for locking
+~~~~~~~~~~~~~~~~~~~~~~
+
+A locked part only boots secure boot streams. The section "Security Mode
+Configuration" of the Hardware Reference Manual lists the steps: program the
+public key, the decryption key (if the application is encrypted) and the
+debug key, then set the lock. LOCK is refused unless both of the following
+conditions are met:
+
+* The public key that secure boot uses for authentication is programmed,
+  either already in the OTP or by the same buffer. This key is
+  ``public_key0``, or ``public_key1`` if ``pubkey0Inv`` is set. LOCK is
+  refused if both keys are invalidated. The ``PUBLIC_KEY_BLANK`` flag allows
+  locking without a public key, for secure boot that does not use one:
+  decrypt-only boot streams (BLx) and HSM-assisted secure boot. The keys for
+  HSM-assisted secure boot are stored in the OTP of the HSM, which this
+  driver cannot access.
+* The debug key that the boot ROM loads is not blank. On every boot of a
+  locked part, the boot ROM loads a debug key into the ``TAPC_SDBGKEYn``
+  registers: OTP word *n* of the key, read as a little-endian value, is
+  loaded into ``TAPC_SDBGKEYn``. The key is ``secure_emu_key0``, or
+  ``secure_emu_key1`` if ``emu_key0_disable`` is not 0. No key is loaded if
+  both ``emu_key0_disable`` and ``emu_key1_disable`` are not 0, or if all
+  the bits of the key are 1. In that case, the locked part has no debug
+  access unless the application loads a key, and U-Boot prints a warning. A
+  debugger presents its key as 32-bit values (``USERKEYn`` in OpenOCD),
+  which are 0 by default. A blank key is therefore an all-zero debug key,
+  which is the default of the debuggers, and anyone could debug the locked
+  part. For this reason, locking with a blank debug key requires the
+  ``EMU_KEY_BLANK`` flag. If only ``emu_key1_disable`` is not 0, the boot
+  ROM may also load no key. The driver still assumes that
+  ``secure_emu_key0`` is loaded, so it must not be blank.
+
+The failure analysis enable bit is not supported. It is only intended for a
+locked part that is returned to ADI, and it prevents an open part from
+booting. U-Boot cannot check that the boot streams are signed with the
+programmed key, and it cannot check their rollback ID against
+``antiroll_nv_cntr``. Verify secure boot before locking.
+
+OTP area and flags
+~~~~~~~~~~~~~~~~~~
+
+OTP area (offsets as ``ROM_OTP_<name>`` in CCES ``cdefSC84x_rom_otpLayout.h``):
+
+=====  ==========================  =====  ====================================
+Off.   Field                       Bytes  Notes
+=====  ==========================  =====  ====================================
+0x000                                     reserved for ADI; reads as 0, not
+                                          writable
+0x03c  ``xspi_phy_cfg``            16     boot configuration (xSPI)
+0x04c  ``xspi1_phy_cfg``           16     boot configuration (xSPI)
+0x05c  ``huk``                     32
+0x07c  ``rkek``                    16
+0x08c  ``dek``                     16
+0x09c  ``oem_public_key``          64
+0x0dc  ``pvt_128key0``-``3``       4x16   0x0dc, 0x0ec, 0x0fc, 0x10c
+0x11c  ``ek``                      32
+0x13c  ``secure_emu_key0``         32     debug key of a locked part
+0x15c  ``secure_emu_key1``         32     the debug key that is used if
+                                          ``emu_key0_disable`` is set
+0x17c                                     reserved
+0x1cc  ``xspi_sram_phytrain_cfg``  4      boot configuration (xSPI)
+0x1d0  ``emu_key_disable``         4      ``emu_key0_disable`` (low
+                                          half-word) and ``emu_key1_disable``
+0x1d4  ``public_key0``             64
+0x214  ``public_key1``             64
+0x254  ``watchdog_count``          4      boot configuration (watchdog)
+0x258                                     reserved
+0x25c  ``boot_info``               136    see below; word 33 guarded
+0x2e4  ``antiroll_nv_cntr``        64     counter, COUNTER entries only
+0x324  ``gp1``                     40
+0x34c  ``bootModeDisable``         4      8-bit value in the top byte (0x34f)
+0x350  ``xspi_sram_config``        32     boot configuration (xSPI)
+0x370  ``stageID``                 8      48 bits; the half-word at 0x376 is
+                                          guarded
+=====  ==========================  =====  ====================================
+
+The area ends at 0x378. It does not include the OTP of the Hardware Security
+Module (HSM), which the HSM manages itself.
+
+``boot_info`` (34 words; ``ADI_OTP_BOOT_CGU_INFO`` and
+``ADI_OTP_BOOT_CDU_INFO`` in CCES ``services/otp/adi_otp_v1.h``,
+``ADI_ROM_OTP_BOOT_CMD_INFO`` and ``ADI_ROM_OTP_BOOT_CFG`` in
+``cdefSC84x_rom.h``):
+
+======  ==========================================  ====================
+Words   Content                                     Boot configuration
+======  ==========================================  ====================
+0-7     ``cgu0``, ``cgu1`` and ``cdu`` settings     clocks
+8-9     ``flashStartAddress``,                      boot mode
+        ``altflashStartAddress``
+10-22   the boot commands                           boot mode
+23-25   ``pubkey0Inv``, ``pubkey1Inv``,             no
+        ``privkey0Inv``-``privkey3Inv``
+26      ``dmcDis``, ``dmcInv``                      DMC
+27      ``xspisramEn``, ``xspisramInv``             xSPI
+28      ``wdtDis``, ``wdtResetEn``                  watchdog
+29-30   ``altMstrBootEn``, ``altMstrBootDis``,      boot mode
+        ``altSlaveBootEn``, ``altSlaveBootDis``
+31      ``benchmark_En`` (low half-word)            boot mode
+31      ``fastcguDis`` (high half-word)             clocks
+32      ``dmcDecDis`` (low half-word)               DMC
+32      ``secBootHSMDis`` (high half-word)          boot mode
+33      ``otpTiming``                               never written
+======  ==========================================  ====================
+
+=======================  =================================================
+Flag                     Settings
+=======================  =================================================
+``BOOT_MODE_UNCHECKED``  ``bootModeDisable`` (bit *n* - 1 disables
+                         ``SYS_BMODE`` *n*), the flash start addresses,
+                         the boot commands, the alternate boot bits,
+                         ``benchmark_En`` and ``secBootHSMDis``
+``CGU_UNCHECKED``        the ``cgu0``, ``cgu1`` and ``cdu`` settings and
+                         ``fastcguDis``
+``DMC_UNCHECKED``        ``dmcDis``, ``dmcInv`` and ``dmcDecDis``
+``XSPI_UNCHECKED``       ``xspi_phy_cfg``, ``xspi1_phy_cfg``,
+                         ``xspi_sram_phytrain_cfg``, ``xspi_sram_config``,
+                         ``xspisramEn`` and ``xspisramInv``
+``WDT_UNCHECKED``        ``watchdog_count``, ``wdtDis`` and ``wdtResetEn``
+=======================  =================================================
+
+``bootModeDisable`` bit *n* - 1 disables ``SYS_BMODE`` *n*.
+
+======  =======================  ===========================================
+Bit     Name                     Meaning
+======  =======================  ===========================================
+16-17                            reserved, 0
+18      ``EMU_KEY_BLANK``        lock with a blank debug key, i.e. the
+                                 all-zero debug key
+19      ``BOOT_MODE_UNCHECKED``  program boot mode settings
+20      ``CGU_UNCHECKED``        program clock settings
+21      ``DMC_UNCHECKED``        program DMC settings
+22      ``PUBLIC_KEY_BLANK``     lock without a public key, for HSM-assisted
+                                 secure boot
+23      ``XSPI_UNCHECKED``       program xSPI settings
+24      ``WDT_UNCHECKED``        program watchdog settings
+======  =======================  ===========================================
+
+A flag that several families share has the same bit number in each of them.
+
+The silicon anomaly list contains no OTP anomalies. Secure boot only uses
+ECDSA-256 keys.
+
 Tool
 ----
 
@@ -309,8 +576,9 @@ Tool
 JSON description and decodes them::
 
     tools/adsp_otp_buf.py build SPEC.json -o BUF.bin [--dry-run]
-    tools/adsp_otp_buf.py show BUF.bin
-    tools/adsp_otp_buf.py fields [--soc sc58x]
+                               [--library-dir DIR | --library FILE]
+    tools/adsp_otp_buf.py show FILE
+    tools/adsp_otp_buf.py fields [--soc sc58x|sc84x]
 
 Example description::
 
@@ -336,12 +604,15 @@ other form, so there is no byte order to get wrong. The example programs
 dump such as Linux's ``hexdump -C`` of the NVMEM device shows ``be ef`` at
 0x30e. ``fuse read 0 0xc3`` shows the 32-bit word holding them, which reads
 little-endian: ``efbe0000``. Data must start at, and
-be a whole number of, the SoC's write units (2 bytes on the ADSP-SC58x).
+be a whole number of, the SoC's write units (2 bytes on every SoC so far).
 
-* ``soc``: ``sc58x`` (or ``sc582``-``sc589``).
-* ``flags``: ``lock``, ``dry-run``, ``fsn-copy``, ``fsn-ignore``,
-  ``emu-key-blank``, ``boot-mode-unchecked``, ``cgu-unchecked``,
-  ``dmc-unchecked``.
+* ``soc``: ``sc58x`` (or ``sc582``-``sc589``), or ``sc84x`` (or ``sc844``,
+  ``sc846``).
+* ``flags``: ``lock`` and ``dry-run``, and the SoC's. ADSP-SC58x:
+  ``fsn-copy``, ``fsn-ignore``, ``emu-key-blank``, ``boot-mode-unchecked``,
+  ``cgu-unchecked``, ``dmc-unchecked``. ADSP-SC84x: ``emu-key-blank``,
+  ``public-key-blank``, ``boot-mode-unchecked``, ``cgu-unchecked``,
+  ``dmc-unchecked``, ``xspi-unchecked``, ``wdt-unchecked``.
 * Field values: an array of bytes, written from the start of the field
   (possibly shorter than it); ``{"offset": N, "data": [bytes]}`` for bytes
   at byte offset N within the field; or ``{"file": "path"}`` (optionally
@@ -351,11 +622,16 @@ be a whole number of, the SoC's write units (2 bytes on the ADSP-SC58x).
 * Values rather than data, given as integers, which the tool turns into
   bytes:
 
-  * ``boot_info``: also an object of named sub-fields in the groups
-    ``cgu``, ``bcmd``, ``bcfg`` and ``val14`` (``ADI_ROM_OTP_BOOT_INFO``);
-    see ``fields`` for the names;
-  * ``bootModeDisable``: an integer or a list of ``spi-master``,
-    ``spi-slave``, ``linkport``, ``uart``;
+  * ``boot_info``: also an object of named sub-fields in groups: ``cgu``,
+    ``bcmd``, ``bcfg`` and ``val14`` on the ADSP-SC58x
+    (``ADI_ROM_OTP_BOOT_INFO``); ``cgu0``, ``cgu1``, ``cdu``, ``flash``,
+    ``bcmd`` and ``bcfg`` on the ADSP-SC84x; see ``fields`` for the names;
+  * ``bootModeDisable``: an integer or a list of boot modes. ADSP-SC58x:
+    ``spi-master``, ``spi-slave``, ``linkport``, ``uart``. ADSP-SC84x, in
+    ``SYS_BMODE`` order: ``spi-flash``, ``spi-host``, ``uart``,
+    ``ext-linkport``, ``xspi0``, ``emmc``, ``xspi1``, ``linkport``;
+  * ``emu_key_disable`` (ADSP-SC84x): also an object,
+    ``{"emu_key0_disable": 1}``;
   * ``antiroll_nv_cntr``: the target count.
 
 * ``raw``: an array of ``{"offset": N, "data": [bytes]}`` or
@@ -364,20 +640,36 @@ be a whole number of, the SoC's write units (2 bytes on the ADSP-SC58x).
 The tool checks the layout, the write units and the guarded bytes; U-Boot
 checks everything against the part, so run the ``--dry-run`` buffer first.
 
+For the ADSP-SC84x, ``build`` adds the OTP library of the SoC family to the
+buffer (see `The OTP library`_). The description does not mention the
+library. The tool reads the file ``adsp-uboot-otp-lib-<family>.bin`` from
+the directory that is given with ``--library-dir DIR`` or, without this
+option, in the ``ADSP_OTP_LIB_DIR`` environment variable. Alternatively,
+``--library FILE`` names the library file itself. ``build`` fails if none of
+them is given::
+
+    $ export ADSP_OTP_LIB_DIR=/path/to/otp-libraries
+    $ tools/adsp_otp_buf.py build provision.json -o provision.bin
+
+The tool checks that the file is a library for the SoC family. ``build`` and
+``show`` print the version of the library, its build information and its
+SHA-256. ``show`` also accepts a library file instead of a buffer.
+
 Keys from adi_signtool
 ~~~~~~~~~~~~~~~~~~~~~~
 
 The key fields take the files that adi_signtool (CCES) produces or uses, as
-they are; their bytes go into the OTP unchanged, because the ADSP-SC58x boot
-ROM reads both kinds of key in the order adi_signtool writes them:
+they are; their bytes go into the OTP unchanged, because the boot ROM reads
+both kinds of key in the order adi_signtool writes them:
 
 =========================  ==================================================
 Field                      File
 =========================  ==================================================
 ``public_key0``,           the public key for authentication (BLp, BLx, BLw):
 ``public_key1``            ``adi_signtool getkey -type BLKey -key
-                           keychain.der -outfile pubkey.bin`` (56 bytes), or
-                           the C header of ``-type BLKeyC``
+                           keychain.der -outfile pubkey.bin`` (56 bytes, or
+                           64 for ECDSA-256), or the C header of ``-type
+                           BLKeyC``
 ``pvt_128key0``-``3``      an AES-128 key file (16 bytes): the ``-enckey``
                            file for BLx, the ``-wrapkey`` file for BLw
 =========================  ==================================================
@@ -390,7 +682,11 @@ Field                      File
   with ``adi_rom_otp_pgm()``, which programs memory as it is. The tool checks
   that the key is a point on the secp224r1 curve, which a reordered,
   truncated or wrong file is not, and refuses DER keypairs (they hold the
-  private key) and ECDSA-256 keys.
+  private key) and, for the ADSP-SC58x, ECDSA-256 keys.
+* The ADSP-SC84x uses ECDSA-256 keys instead (``adi_signtool genkeypair
+  -algo ecdsa256``), which are the only keys that its boot ROM authenticates
+  with. Qx then Qy, 32 bytes each, fill the field. The tool checks that the
+  point is on the secp256r1 curve and refuses ECDSA-224 keys.
 * The ROM copies an AES key's 16 bytes from the field into the AES engine's
   key record as they are, as it does with the stream's IV, so the field holds
   the key file's bytes.
@@ -407,7 +703,9 @@ Field                      File
 ``78 56 34 12 f0 de bc 9a 00 00 00 00 5f 5f 5f 5f``), which the ROM loads into
 ``TAPC_SDBGKEYn``. The tool refuses an all-zero key and prints the matching
 OpenOCD arguments (``-c "set USERKEY0_Proc0 0x12345678; ..."``); keep them
-secret.
+secret. The ADSP-SC84x has two keys, ``secure_emu_key0`` and
+``secure_emu_key1``. Each is given in the same way, as eight values
+(``USERKEY0``-``7``).
 
 Driver structure and adding a SoC family
 ----------------------------------------
@@ -431,13 +729,28 @@ driver:
   once everything has been verified.
 * ``adsp-otp-fuse.c`` maps the ``fuse`` commands to the driver.
 
-The ADSP-SC58x code calls its boot ROM through ``include/adsp_rom.h``. On
-sandbox, ``adsp-otp-sc58x-sandbox.c`` emulates that ROM, so the unit tests
-(``ut dm adsp_otp*``, ``test/dm/adsp_otp.c``) run the real SC58x rules,
-including ROM failures and the anomaly workarounds.
+The ADSP-SC58x code calls its boot ROM through ``include/adsp_rom.h``. The
+ADSP-SC84x code is split into two files, so that families that work in the
+same way can share the first. ``adsp-otp-otpc.c`` loads the OTP library from
+a buffer, programs the OTP through it, and implements the rules, for a
+family that is described by a ``struct adsp_otpc_soc`` (``adsp-otp-otpc.h``).
+``adsp-otp-sc84x.c`` contains this data.
 
-Adding a SoC family takes an ``adsp-otp-<soc>.c`` with its data, its
+On sandbox, ``adsp-otp-sc58x-sandbox.c`` emulates the boot ROM of the
+ADSP-SC58x at the level of its registers, and ``adsp-otpc-sandbox.c``
+emulates the ADSP-SC84x and an OTP library for it. The unit tests in
+``test/dm/adsp_otp.c`` and ``test/dm/adsp_otp_otpc.c`` (``ut dm adsp_otp*``)
+therefore run the real sequences of the driver and the real rules of each
+family, including failures of the ROM, of the controller and of the library,
+and the anomaly workarounds. The emulated library is not a real one: how the
+part is programmed is covered by the tests of the real library.
+
+To add a SoC family, add an ``adsp-otp-<soc>.c`` file with its data, its
 compatibles in ``adsp-otp.c``, and a ``CONFIG_ADSP_OTP_<SOC>`` option. The
-data starts with the family's ``struct adsp_otp_soc``, which is all that
-``adsp-otp.c`` sees, and goes on with whatever the SoC code needs: the
-ADSP-SC58x's (``struct adi_sc58x_soc``) adds its boot ROM API.
+data starts with the ``struct adsp_otp_soc`` of the family, which is the only
+part that ``adsp-otp.c`` uses, followed by the data that the SoC code
+requires. For example, ``struct adi_sc58x_soc`` adds the boot ROM API of the
+ADSP-SC58x, and ``struct adsp_otpc_soc`` adds the data for the rules of its
+families. The ADSP-SC84x was added in this way, without changes to the rules
+or to the sequence in ``adsp-otp.c``. A family that is programmed through an
+OTP library only requires its ``struct adsp_otpc_soc`` and its library.
