@@ -12,7 +12,8 @@
  *
  * Adding a SoC family: an adsp-otp-<soc>.c with its data, which starts with
  * its struct adsp_otp_soc and may go on with whatever the SoC code needs,
- * and its compatibles in adsp-otp.c.
+ * and its compatibles in adsp-otp.c. Families that work in the same way
+ * share their code: see adsp-otp-otpc.h.
  *
  * Copyright 2026 Analog Devices Inc.
  */
@@ -48,7 +49,8 @@ enum adsp_otp_kind {
  * @words: size in 32-bit words
  * @kind: what the field holds (ADSP_OTP_*)
  * @val_mask: ADSP_OTP_VALUE: the bits the value may use
- * @counter_max: ADSP_OTP_COUNTER: the largest value
+ * @counter_max: ADSP_OTP_COUNTER: the largest value, or 0 if the limit is
+ *	enforced by the SoC's check()
  * @soc_data: for the SoC code: its own data on the field, in a structure
  *	of its own (e.g. how its boot ROM programs the field), or NULL; not
  *	used by adsp-otp.c
@@ -149,6 +151,13 @@ struct adsp_otp_request {
  *	generic code verifies the whole request afterwards. Never locks.
  * @lock: lock the part; called by the generic code once the request has
  *	been applied and verified
+ * @load_library: NULL unless the OTP of the SoC family is programmed
+ *	through an OTP library (include/adsp_otp_lib.h). Load the library
+ *	carried by a buffer (@size bytes at @lib) for the request that
+ *	follows. @lib points into the buffer and is not used after the
+ *	function returns.
+ * @unload_library: required if @load_library is set: unload the library
+ *	once the request has been processed
  */
 struct adsp_otp_soc_ops {
 	int (*probe)(struct udevice *dev);
@@ -161,6 +170,9 @@ struct adsp_otp_soc_ops {
 	int (*check)(struct udevice *dev, const struct adsp_otp_request *req);
 	int (*apply)(struct udevice *dev, const struct adsp_otp_request *req);
 	int (*lock)(struct udevice *dev);
+	int (*load_library)(struct udevice *dev, const void *lib,
+			    unsigned int size);
+	void (*unload_library)(struct udevice *dev);
 };
 
 /**
