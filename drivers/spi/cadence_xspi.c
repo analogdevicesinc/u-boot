@@ -14,6 +14,7 @@
 #include <spi-mem.h>
 #include <dm/device_compat.h>
 #include <linux/bitops.h>
+#include <linux/delay.h>
 #include <linux/err.h>
 #include <linux/errno.h>
 #include <linux/io.h>
@@ -348,8 +349,96 @@ static void cdns_xspi_print_phy_config(struct cdns_xspi_plat *cdns_xspi)
 		 readl(cdns_xspi->auxbase + CDNS_XSPI_CCP_PHY_DLL_SLAVE_CTRL));
 }
 
+struct cdns_xspi_driver_data {
+	int (*init)(struct udevice *bus);
+};
+
+struct cdns_xspi_phy_reg {
+	unsigned int offset;
+	u32 val;
+};
+
+static const struct cdns_xspi_phy_reg cdns_xspi_sc846_phy_regs[] = {
+	{ CDNS_XSPI_CCP_PHY_DQ_TIMING, ADI_XSPI_PHY_DQ_TR },
+	{ CDNS_XSPI_CCP_PHY_DQS_TIMING, ADI_XSPI_PHY_DQS_TR },
+	{ CDNS_XSPI_CCP_PHY_GATE_LPBCK_CTRL, ADI_XSPI_PHY_GATE_LPBK_CTL },
+	{ CDNS_XSPI_CCP_PHY_DLL_MASTER_CTRL, ADI_XSPI_PHY_DLL_MSTR_CTL },
+	{ CDNS_XSPI_CCP_PHY_DLL_SLAVE_CTRL, ADI_XSPI_PHY_DLL_SLAVE_CTL },
+	{ CDNS_XSPI_CCP_PHY_IE_TIMER, ADI_XSPI_PHY_IE_TR },
+};
+
+/*
+ * The SC846 holds the controller in reset until software releases it, and
+ * needs its own PHY settings and the DLL locked on them.
+ */
+static int cdns_xspi_sc846_init(struct udevice *bus)
+{
+	struct cdns_xspi_plat *cdns_xspi = dev_get_plat(bus);
+	const struct cdns_xspi_phy_reg *phy;
+	struct reset_ctl reset;
+	unsigned int i;
+	u32 dll_obs, val;
+	int ret;
+
+	ret = reset_get_by_index(bus, 0, &reset);
+	if (ret) {
+		dev_err(bus, "Failed to get reset: %d\n", ret);
+		return ret;
+	}
+
+	ret = reset_assert(&reset);
+	if (ret) {
+		dev_err(bus, "Failed to reset controller: %d\n", ret);
+		return ret;
+	}
+	udelay(1);
+	ret = reset_deassert(&reset);
+	if (ret) {
+		dev_err(bus, "Failed to reset controller: %d\n", ret);
+		return ret;
+	}
+	/* PHY writes are lost right after the reset is released */
+	udelay(10);
+
+	for (i = 0; i < ARRAY_SIZE(cdns_xspi_sc846_phy_regs); i++) {
+		phy = &cdns_xspi_sc846_phy_regs[i];
+		writel(phy->val, cdns_xspi->auxbase + phy->offset);
+	}
+
+	/*
+	 * A lost write leaves the DLL in its default bypass mode, in which it
+	 * reports a lock right away, so check that every write took effect.
+	 */
+	for (i = 0; i < ARRAY_SIZE(cdns_xspi_sc846_phy_regs); i++) {
+		phy = &cdns_xspi_sc846_phy_regs[i];
+		val = readl(cdns_xspi->auxbase + phy->offset);
+		if (val != phy->val) {
+			dev_err(bus, "PHY register 0x%02x reads 0x%08x instead of 0x%08x\n",
+				phy->offset, val, phy->val);
+			return -EIO;
+		}
+	}
+
+	/* Reset the DLL so that it locks with the new settings */
+	writel(0, cdns_xspi->iobase + CDNS_XSPI_DLL_PHY_CTRL);
+	writel(CDNS_XSPI_DLL_RST_N, cdns_xspi->iobase + CDNS_XSPI_DLL_PHY_CTRL);
+
+	ret = readl_poll_timeout(cdns_xspi->auxbase +
+				 CDNS_XSPI_CCP_PHY_DLL_OBS_REG_0, dll_obs,
+				 dll_obs & CDNS_XSPI_DLL_LOCK, 10000);
+	if (ret)
+		dev_err(bus, "DLL lock failed\n");
+
+	return ret;
+}
+
+static const struct cdns_xspi_driver_data sc846_driver_data = {
+	.init = cdns_xspi_sc846_init,
+};
+
 static int cdns_xspi_probe(struct udevice *bus)
 {
+	const struct cdns_xspi_driver_data *drv_data;
 	struct cdns_xspi_plat *cdns_xspi = dev_get_plat(bus);
 	struct resource res;
 	int ret = 0;
@@ -390,6 +479,13 @@ static int cdns_xspi_probe(struct udevice *bus)
 	if (IS_ERR(cdns_xspi->auxbase)) {
 		dev_err(bus, "Failed to remap AUX address\n");
 		return PTR_ERR(cdns_xspi->auxbase);
+	}
+
+	drv_data = (const struct cdns_xspi_driver_data *)dev_get_driver_data(bus);
+	if (drv_data && drv_data->init) {
+		ret = drv_data->init(bus);
+		if (ret)
+			return ret;
 	}
 
 	cdns_xspi_print_phy_config(cdns_xspi);
@@ -434,6 +530,10 @@ static const struct dm_spi_ops cdns_xspi_ops = {
 static const struct udevice_id cdns_xspi_of_match[] = {
 	{
 		.compatible = "cdns,xspi-nor",
+	},
+	{
+		.compatible = "adi,sc846-xspi-nor",
+		.data = (ulong)&sc846_driver_data,
 	},
 	{/* end of table */}
 };

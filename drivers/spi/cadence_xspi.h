@@ -31,11 +31,30 @@
 /* PHY gate loopback control register */
 #define CDNS_XSPI_CCP_PHY_GATE_LPBCK_CTRL	0x0008
 
+/* PHY DLL master control register */
+#define CDNS_XSPI_CCP_PHY_DLL_MASTER_CTRL	0x000C
+
 /* PHY DLL slave control register */
 #define CDNS_XSPI_CCP_PHY_DLL_SLAVE_CTRL	0x0010
 
+/* PHY DQS input enable timing register */
+#define CDNS_XSPI_CCP_PHY_IE_TIMER		0x0014
+
+/* PHY DLL observable register */
+#define CDNS_XSPI_CCP_PHY_DLL_OBS_REG_0		0x001C
+#define CDNS_XSPI_DLL_LOCK			BIT(0)
+
 /* DLL PHY control register */
 #define CDNS_XSPI_DLL_PHY_CTRL			0x1034
+#define CDNS_XSPI_DLL_RST_N			BIT(24)
+
+/* ADI SC846 PHY default values */
+#define ADI_XSPI_PHY_DQ_TR			0x00000101
+#define ADI_XSPI_PHY_DQS_TR			0x00300400
+#define ADI_XSPI_PHY_GATE_LPBK_CTL		0x00180030
+#define ADI_XSPI_PHY_DLL_MSTR_CTL		0x00140084
+#define ADI_XSPI_PHY_DLL_SLAVE_CTL		0x00003FC4
+#define ADI_XSPI_PHY_IE_TR			0x00100000
 
 /* Command registers */
 #define CDNS_XSPI_CMD_REG_0			0x0000
