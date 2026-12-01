@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/*
+ * (C) Copyright 2026 - Analog Devices, Inc.
+ *
+ * SC846 SOM on the EZ-KIT carrier variant fitted with a quad SPI NAND on
+ * xSPI1 instead of the octal SPI NOR.
+ */
+
+#include "sc846-som-ezkit.dts"
+
+&pinctrl0 {
+	xspi1_quad: xspi1_quad_pins {
+		adi,pins = <ADI_ADSP_PIN('F', 2) ADI_ADSP_PINFUNC_ALT0>,	/* SEL1 */
+			   <ADI_ADSP_PIN('E', 11) ADI_ADSP_PINFUNC_ALT0>,	/* CLK */
+			   <ADI_ADSP_PIN('E', 12) ADI_ADSP_PINFUNC_ALT0>,	/* CLK, loopback */
+			   <ADI_ADSP_PIN('E', 7) ADI_ADSP_PINFUNC_ALT0>,	/* CITO */
+			   <ADI_ADSP_PIN('E', 8) ADI_ADSP_PINFUNC_ALT0>,	/* COTI */
+			   <ADI_ADSP_PIN('E', 9) ADI_ADSP_PINFUNC_ALT0>,	/* D2 */
+			   <ADI_ADSP_PIN('E', 10) ADI_ADSP_PINFUNC_ALT0>;	/* D3 */
+	};
+};
+
+&xspi1 {
+	pinctrl-0 = <&xspi1_quad>;
+
+	/delete-node/ flash@0;
+
+	flash@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+		spi-max-frequency = <100000000>;
+		spi-tx-bus-width = <4>;
+		spi-rx-bus-width = <4>;
+	};
+};
