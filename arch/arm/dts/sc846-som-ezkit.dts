@@ -10,6 +10,10 @@
 / {
 	model = "ADI SC846-SOMCRR2-EZKIT";
 	compatible = "adi,sc846-som-ezkit", "adi,sc846-64";
+
+	aliases {
+		spi3 = &xspi1;
+	};
 };
 
 &i2c2 {
@@ -167,5 +171,18 @@
 			compatible = "ethernet-phy-ieee802.3-c22";
 			reg = <0>;
 		};
+	};
+};
+
+&xspi1 {
+	status = "okay";
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <125000000>;
+		spi-tx-bus-width = <8>;
+		spi-rx-bus-width = <8>;
+		m25p,fast-read;
 	};
 };
