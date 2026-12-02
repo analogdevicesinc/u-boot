@@ -3,6 +3,7 @@
  * (C) Copyright 2026 - Analog Devices, Inc.
  */
 
+#include <dt-bindings/reset/adi,sc846-miscreg-reset.h>
 #include "sc5xx.dtsi"
 
 / {
@@ -94,8 +95,9 @@
 		};
 
 		miscreg_syscon: syscon@310a9000 {
-			compatible = "adi,adsp-sc846-miscreg", "syscon";
-			reg = <0x310a9000 0x400>;
+			compatible = "adi,sc846-miscreg", "syscon";
+			reg = <0x310a9000 0x1000>;
+			#reset-cells = <1>;
 		};
 
 		mmc0: mmc@31152000 {
@@ -107,6 +109,38 @@
 			clock-names = "core", "timer";
 			adi,miscreg-syscon = <&miscreg_syscon>;
 			bus-width = <8>;
+			status = "disabled";
+		};
+
+		xspi0: spi@3101c000 {
+			compatible = "adi,sc846-xspi-nor";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			reg = <0x3101c000 0x1040>,
+			      <0x60000000 0x2000>,
+			      <0x3101e000 0x100>;
+			reg-names = "io", "sdma", "aux";
+			interrupts = <GIC_SPI 386 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ADSP_SC846_CLK_XSPI0>;
+			resets = <&miscreg_syscon ADI_SC846_RESET_XSPI0>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&xspi0_default>;
+			status = "disabled";
+		};
+
+		xspi1: spi@3114c000 {
+			compatible = "adi,sc846-xspi-nor";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			reg = <0x3114c000 0x1040>,
+			      <0x50000000 0x2000>,
+			      <0x3114e000 0x100>;
+			reg-names = "io", "sdma", "aux";
+			interrupts = <GIC_SPI 387 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk ADSP_SC846_CLK_XSPI1>;
+			resets = <&miscreg_syscon ADI_SC846_RESET_XSPI1>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&xspi1_default>;
 			status = "disabled";
 		};
 	};
@@ -177,6 +211,38 @@
 					<ADI_ADSP_PIN('C', 3) ADI_ADSP_PINFUNC_ALT0>,		/* Data 3 */
 					<ADI_ADSP_PIN('C', 4) ADI_ADSP_PINFUNC_ALT0>,		/* SCLK */
 					<ADI_ADSP_PIN('C', 5) ADI_ADSP_PINFUNC_ALT0>;		/* Sub(Slave) Select */
+	};
+
+	xspi0_default: xspi0_pins {
+		adi,pins = <ADI_ADSP_PIN('E', 5) ADI_ADSP_PINFUNC_ALT0>,	/* SEL1 */
+			   <ADI_ADSP_PIN('E', 6) ADI_ADSP_PINFUNC_ALT0>,	/* SEL2 */
+			   <ADI_ADSP_PIN('D', 14) ADI_ADSP_PINFUNC_ALT0>,	/* CLK */
+			   <ADI_ADSP_PIN('D', 15) ADI_ADSP_PINFUNC_ALT0>,	/* CLK */
+			   <ADI_ADSP_PIN('E', 4) ADI_ADSP_PINFUNC_ALT0>,	/* DQS/RWDS */
+			   <ADI_ADSP_PIN('D', 10) ADI_ADSP_PINFUNC_ALT0>,	/* CITO */
+			   <ADI_ADSP_PIN('D', 11) ADI_ADSP_PINFUNC_ALT0>,	/* COTI */
+			   <ADI_ADSP_PIN('D', 12) ADI_ADSP_PINFUNC_ALT0>,	/* D2 */
+			   <ADI_ADSP_PIN('D', 13) ADI_ADSP_PINFUNC_ALT0>,	/* D3 */
+			   <ADI_ADSP_PIN('E', 0) ADI_ADSP_PINFUNC_ALT0>,	/* D4 */
+			   <ADI_ADSP_PIN('E', 1) ADI_ADSP_PINFUNC_ALT0>,	/* D5 */
+			   <ADI_ADSP_PIN('E', 2) ADI_ADSP_PINFUNC_ALT0>,	/* D6 */
+			   <ADI_ADSP_PIN('E', 3) ADI_ADSP_PINFUNC_ALT0>;	/* D7 */
+	};
+
+	xspi1_default: xspi1_pins {
+		adi,pins = <ADI_ADSP_PIN('F', 2) ADI_ADSP_PINFUNC_ALT0>,	/* SEL1 */
+			   <ADI_ADSP_PIN('F', 3) ADI_ADSP_PINFUNC_ALT0>,	/* SEL2 */
+			   <ADI_ADSP_PIN('E', 11) ADI_ADSP_PINFUNC_ALT0>,	/* CLK */
+			   <ADI_ADSP_PIN('E', 12) ADI_ADSP_PINFUNC_ALT0>,	/* CLK */
+			   <ADI_ADSP_PIN('F', 1) ADI_ADSP_PINFUNC_ALT0>,	/* DQS/RWDS */
+			   <ADI_ADSP_PIN('E', 7) ADI_ADSP_PINFUNC_ALT0>,	/* CITO */
+			   <ADI_ADSP_PIN('E', 8) ADI_ADSP_PINFUNC_ALT0>,	/* COTI */
+			   <ADI_ADSP_PIN('E', 9) ADI_ADSP_PINFUNC_ALT0>,	/* D2 */
+			   <ADI_ADSP_PIN('E', 10) ADI_ADSP_PINFUNC_ALT0>,	/* D3 */
+			   <ADI_ADSP_PIN('E', 13) ADI_ADSP_PINFUNC_ALT0>,	/* D4 */
+			   <ADI_ADSP_PIN('E', 14) ADI_ADSP_PINFUNC_ALT0>,	/* D5 */
+			   <ADI_ADSP_PIN('E', 15) ADI_ADSP_PINFUNC_ALT0>,	/* D6 */
+			   <ADI_ADSP_PIN('F', 0) ADI_ADSP_PINFUNC_ALT0>;	/* D7 */
 	};
 
 	usb0_default: usb0_pins {
