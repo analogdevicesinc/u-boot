@@ -652,6 +652,7 @@ F:	drivers/watchdog/adi_wdt.c
 F:	include/configs/sc5*
 F:	include/dt-bindings/clock/adi-sc5xx-clock.h
 F:	include/dt-bindings/pinctrl/adi-adsp.h
+F:	include/dt-bindings/reset/adi,sc846-miscreg-reset.h
 F:	include/env/adi/
 
 ARM SNAPDRAGON
