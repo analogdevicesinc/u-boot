@@ -194,6 +194,16 @@ config RESET_SYSCON
 	help
 	  Support generic syscon mapped register reset devices.
 
+config RESET_ADSP_SC846_MISCREG
+	bool "Analog Devices ADSP-SC846 MISCREG reset controller"
+	depends on DM_RESET && SC846 && SYSCON
+	default y
+	help
+	  This enables the reset controller driver for the MISCREG integration
+	  register file of the Analog Devices ADSP-SC84x processors, which
+	  holds the reset lines of the two xSPI controllers, including their
+	  PHYs, and the two CAN-FD controllers.
+
 config RESET_RASPBERRYPI
 	bool "Raspberry Pi 4 Firmware Reset Controller Driver"
 	depends on DM_RESET && ARCH_BCM283X
