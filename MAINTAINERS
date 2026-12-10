@@ -622,6 +622,7 @@ ARM SC5XX
 M:	Greg Malysa <malysagreg@gmail.com>
 M:	Vasileios Bimpikas <vasileios.bimpikas@analog.com>
 M:	Arturs Artamonovs <arturs.artamonovs@analog.com>
+M:	Sam Winchenbach <sam.winchenbach@analog.com>
 L:	linux@analog.com
 S:	Supported
 T:	git https://github.com/analogdevicesinc/u-boot
@@ -630,8 +631,10 @@ F:	arch/arm/include/asm/arch-sc5xx/
 F:	arch/arm/mach-sc5xx/
 F:	board/adi/
 F:	configs/sc5*
+F:	doc/board/adi/
 F:	doc/device-tree-bindings/arm/adi/adi,sc5xx.yaml
 F:	doc/device-tree-bindings/clock/adi,sc5xx-clocks.yaml
+F:	doc/device-tree-bindings/nvmem/adi,adsp-otp.yaml
 F:	doc/device-tree-bindings/pinctrl/adi,adsp-pinctrl.yaml
 F:	doc/device-tree-bindings/soc/adi/adi,sc846-miscreg.yaml
 F:	doc/device-tree-bindings/timer/adi,sc5xx-gptimer.yaml
@@ -640,6 +643,7 @@ F:	drivers/dma/adi_dma.c
 F:	drivers/gpio/adp5588_gpio.c
 F:	drivers/gpio/gpio-adi-adsp.c
 F:	drivers/i2c/adi_i2c.c
+F:	drivers/misc/adsp-otp*
 F:	drivers/mmc/adi_sdhci.c
 F:	drivers/net/dwc_eth_qos_adi.c
 F:	drivers/pinctrl/pinctrl-adi-adsp.c
@@ -650,11 +654,15 @@ F:	drivers/spi/adi_spi3.c
 F:	drivers/timer/adi_sc5xx_timer.c
 F:	drivers/usb/musb-new/sc5xx.c
 F:	drivers/watchdog/adi_wdt.c
+F:	include/adsp_otp.h
+F:	include/adsp_rom.h
 F:	include/configs/sc5*
 F:	include/dt-bindings/clock/adi-sc5xx-clock.h
 F:	include/dt-bindings/pinctrl/adi-adsp.h
 F:	include/dt-bindings/reset/adi,sc846-miscreg-reset.h
 F:	include/env/adi/
+F:	test/dm/adsp_otp.c
+F:	tools/adsp_otp_buf.py
 
 ARM SNAPDRAGON
 M:	Casey Connolly <casey.connolly@linaro.org>
