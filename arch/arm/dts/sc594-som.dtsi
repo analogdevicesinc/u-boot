@@ -57,6 +57,10 @@
 	};
 };
 
+&otp {
+	compatible = "adi,adsp-sc594-otp";
+};
+
 &clk {
 	compatible = "adi,sc594-clocks";
 };

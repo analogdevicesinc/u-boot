@@ -2,7 +2,7 @@
 /*
  * Emulated parts whose OTP is programmed through an OTP library, for the
  * ADSP OTP driver tests (test/dm/adsp_otp_otpc.c):
- * currently the ADSP-SC84x.
+ * the ADSP-SC594 family, the ADSP-SC598 family and the ADSP-SC84x.
  *
  * On sandbox, adsp-otp-otpc.c reads the registers and the OTP of a part
  * through the sandbox_adsp_otpc_*() functions in this file. The OTP library
@@ -56,6 +56,8 @@ static_assert(!(LIB_INFO_SIZE % sizeof(u32)));
 /* The buffer SoC id of each emulated part */
 static const u32 otpc_soc_ids[SANDBOX_ADSP_OTPC_PARTS] = {
 	[SANDBOX_ADSP_OTPC_SC84X] = ADSP_OTP_SC84X_ID,
+	[SANDBOX_ADSP_OTPC_SC594] = ADSP_OTP_SC594_ID,
+	[SANDBOX_ADSP_OTPC_SC598] = ADSP_OTP_SC598_ID,
 };
 
 /**

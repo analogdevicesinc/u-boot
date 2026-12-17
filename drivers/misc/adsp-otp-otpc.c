@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * ADI ADSP OTP driver: SoC families whose OTP is programmed through an
- * OTP library, currently the ADSP-SC84x.
+ * OTP library, the ADSP-SC59x and the ADSP-SC84x.
  *
  * These parts are programmed through their OTP controller (OTPC), and the
- * programming procedure is not published: the Hardware Reference Manual
- * refers to the OTP service of Analog Devices' system services (CCES,
+ * programming procedure is not published: the Hardware Reference Manuals
+ * refer to the OTP service of Analog Devices' system services (CCES,
  * services/otp), which is distributed as a binary. The boot ROM cannot be
  * used instead: its programming functions are not published for these
- * parts.
+ * parts, and on the ADSP-SC594 family they must not be used (anomaly
+ * 20000129).
  *
  * The driver therefore does not program these parts itself. Programming
  * is done by an OTP library: a small position-independent binary supplied
@@ -36,9 +37,9 @@
  * programmed without a library, so "fuse prog" is not supported on these
  * parts.
  *
- * Sources: the registers used here are defined in the CCES device header
- * (sys/ADSP-SC84x.h). OTPC_STAT and OTPC_SECU_STATE are also described in
- * the Hardware Reference Manual.
+ * Sources: the registers used here are defined in the CCES device headers
+ * (sys/ADSP-SC594.h, sys/ADSP-SC598.h, sys/ADSP-SC84x.h). OTPC_STAT and
+ * OTPC_SECU_STATE are also described in the Hardware Reference Manuals.
  *
  * The rules (adsp_otpc_check()):
  *  - Boot configuration. The boot ROM applies it on every boot, and the
@@ -525,8 +526,11 @@ static int adsp_otpc_check_counter(struct udevice *dev,
 				   const struct adsp_otp_request *req)
 {
 	const struct adsp_otpc *otpc = adsp_otp_soc_priv(dev);
+	const struct adsp_otpc_soc *soc = to_otpc_soc(dev);
 	u32 counter_max = otpc->lib->info.counter_max;
 
+	if (soc->rollback_max && soc->rollback_max < counter_max)
+		counter_max = soc->rollback_max;
 	if (!req->counter || req->new_count <= counter_max)
 		return 0;
 
@@ -576,13 +580,17 @@ static int adsp_otpc_check_public_key(struct udevice *dev,
 
 /*
  * The debug key of a locked part, which the boot ROM loads into the
- * TAPC_SDBGKEYn registers. The ADSP-SC84x manual does not describe the
- * debug keys. The OTP service programs secure_emu_key1 only once
- * emu_key0_disable is set (adi_otp_DebugKeyProg()), so the key is taken to
- * be secure_emu_key0, or secure_emu_key1 if emu_key0_disable is not 0. No
- * key is taken to be loaded if both disable fields are not 0, or if both
- * keys are all ones, as the manuals of the ADSP-SC59x, which has the same
- * two debug keys, state ("Secure Debug Key Processing").
+ * TAPC_SDBGKEYn registers. The ADSP-SC59x manuals ("Secure Debug Key
+ * Processing") state that it is secure_emu_key0, or secure_emu_key1 if
+ * emu_key0_disable is not 0, and that no key is loaded if both disable
+ * fields are not 0 or if both keys are all ones. The table in that section
+ * lists both keys as valid if both disable fields are not 0; the driver
+ * follows the caution in the same section instead. A disable field that is
+ * not 0 disables its key, as the manuals state; the OTP service only tests
+ * bit 0. The ADSP-SC84x manual does not describe the debug keys. The OTP
+ * service of both families programs secure_emu_key1 only once
+ * emu_key0_disable is set (adi_otp_DebugKeyProg()), which is the same
+ * order, so the same rules are applied to the ADSP-SC84x.
  *
  * A blank key is a debug key of all zeros, which is the debuggers' default
  * (OpenOCD's USERKEYn default to 0).
