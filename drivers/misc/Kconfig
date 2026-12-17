@@ -356,7 +356,7 @@ config SPL_MXC_OCOTP
 
 config ADSP_OTP
 	bool "Analog Devices ADSP OTP memory support"
-	depends on MISC && (SC58X || SANDBOX)
+	depends on MISC && (SC58X || SC846 || SANDBOX)
 	help
 	  Support for the one-time programmable (OTP) memory of Analog
 	  Devices ADSP processors. With CMD_FUSE it provides "fuse read",
@@ -368,13 +368,35 @@ config ADSP_OTP
 
 config ADSP_OTP_SC58X
 	bool "ADSP-SC58x OTP"
-	depends on ADSP_OTP
+	depends on ADSP_OTP && (SC58X || SANDBOX)
 	default y
 	select SC5XX_ROM_CALL if SC58X
 	help
 	  The ADSP-SC58x OTP, read, programmed and locked through the boot
 	  ROM API. On sandbox it runs on an emulated boot ROM, for the
 	  driver's unit tests (test/dm/adsp_otp.c).
+
+config ADSP_OTP_OTPC
+	bool
+	help
+	  The part of the ADSP OTP driver for the SoC families whose OTP is
+	  programmed through an OTP library from Analog Devices. The library
+	  is a small binary that a "fuse writebuff" buffer carries and that
+	  U-Boot executes. On sandbox, this code runs on emulated parts with
+	  an emulated library, for the unit tests of the driver
+	  (test/dm/adsp_otp_otpc.c).
+
+config ADSP_OTP_SC84X
+	bool "ADSP-SC84x OTP"
+	depends on ADSP_OTP && (SC846 || SANDBOX)
+	default y
+	select ADSP_OTP_OTPC
+	help
+	  Support for the OTP of the ADSP-SC84x. The OTP is read with
+	  "fuse read". It is programmed and locked with "fuse writebuff",
+	  through the OTP library of the family, which the buffer carries.
+	  "fuse prog" is not supported. U-Boot must run at EL3 to access
+	  the OTP.
 
 config NPCM_OTP
 	bool "Nnvoton NPCM BMC On-Chip OTP Memory Support"

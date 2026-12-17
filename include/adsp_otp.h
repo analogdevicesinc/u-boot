@@ -43,6 +43,25 @@ struct udevice;
 #define ADSP_OTP_SC58X_FLAG_CGU_UNCHECKED BIT(20)
 #define ADSP_OTP_SC58X_FLAG_DMC_UNCHECKED BIT(21)
 
+/*
+ * ADSP-SC84x: buffer SoC id and flags. Bits 18 to 21 have the same meaning
+ * as on the ADSP-SC58x.
+ */
+#define ADSP_OTP_SC84X_ID		0x34384353	/* "SC84" */
+/* Lock with an all-zero debug key */
+#define ADSP_OTP_SC84X_FLAG_EMU_KEY_BLANK BIT(18)
+/*
+ * Allow boot configuration to be programmed: boot mode, clocks, DMC, xSPI
+ * and watchdog settings. The driver cannot check these settings.
+ */
+#define ADSP_OTP_SC84X_FLAG_BOOT_MODE_UNCHECKED BIT(19)
+#define ADSP_OTP_SC84X_FLAG_CGU_UNCHECKED BIT(20)
+#define ADSP_OTP_SC84X_FLAG_DMC_UNCHECKED BIT(21)
+/* Lock without a public key, for HSM-assisted or decrypt-only secure boot */
+#define ADSP_OTP_SC84X_FLAG_PUBLIC_KEY_BLANK BIT(22)
+#define ADSP_OTP_SC84X_FLAG_XSPI_UNCHECKED BIT(23)
+#define ADSP_OTP_SC84X_FLAG_WDT_UNCHECKED BIT(24)
+
 /**
  * struct adsp_otp_buf_hdr - header of a writebuff buffer
  * @magic: ADSP_OTP_BUF_MAGIC
@@ -71,20 +90,24 @@ struct adsp_otp_buf_hdr {
 /* struct adsp_otp_buf_entry.type */
 #define ADSP_OTP_ENTRY_DATA		1	/* bytes at an OTP offset */
 #define ADSP_OTP_ENTRY_COUNTER		2	/* target value of a counter */
+#define ADSP_OTP_ENTRY_LIBRARY		3	/* the OTP library of the SoC */
 
 /**
  * struct adsp_otp_buf_entry - one entry of a writebuff buffer
  * @type: ADSP_OTP_ENTRY_*
  * @reserved: 0
  * @offset: DATA: OTP byte offset, a multiple of the SoC's write size
- *	(2 bytes on the ADSP-SC58x). COUNTER: offset of the counter field
+ *	(2 bytes on the ADSP-SC58x). COUNTER: offset of the counter field.
+ *	LIBRARY: 0
  * @length: DATA: number of data bytes, a non-zero multiple of the SoC's
- *	write size. COUNTER: 4
+ *	write size. COUNTER: 4. LIBRARY: size of the library
  *
  * Followed by @length bytes of data, padded with zeros to a multiple of
  * 4 bytes (ADSP_OTP_BUF_ALIGN). DATA: the bytes to program, in OTP
  * address order (the first byte goes to @offset, the next to @offset + 1,
- * ...). COUNTER: the target count, a __le32.
+ * ...). COUNTER: the target count, a __le32. LIBRARY: the OTP library
+ * (include/adsp_otp_lib.h), for a SoC family whose OTP is programmed
+ * through a library. A buffer contains at most one LIBRARY entry.
  */
 struct adsp_otp_buf_entry {
 	__le16 type;
