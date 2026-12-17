@@ -1161,6 +1161,35 @@
 		compatible = "sandbox,memory";
 	};
 
+	/* ADSP-SC58x OTP, on the emulated boot ROM (asm/test.h) */
+	adi_sc58x_rcu: adi-sc58x-rcu@7000000 {
+		compatible = "adi,reset-controller";
+		reg = <0x07000000 0x100>;
+	};
+
+	adi-sc58x-clocks@7001000 {
+		compatible = "adi,sc58x-clocks";
+		reg = <0x07001000 0x100>, <0x07002000 0x100>;
+		reg-names = "cgu0", "cgu1";
+	};
+
+	adi-sc58x-otp@7003000 {
+		compatible = "adi,adsp-sc589-otp";
+		reg = <0x07003000 0x100>;
+		adi,rcu = <&adi_sc58x_rcu>;
+	};
+
+	/*
+	 * A second node for the emulated part, marked read-only. The OTPC
+	 * registers at its address stay 0: an open part without errors.
+	 */
+	adi-sc58x-otp-ro@7004000 {
+		compatible = "adi,adsp-sc589-otp";
+		reg = <0x07004000 0x100>;
+		adi,rcu = <&adi_sc58x_rcu>;
+		read-only;
+	};
+
 	misc-test {
 		#address-cells = <1>;
 		#size-cells = <1>;
